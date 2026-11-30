@@ -4897,3 +4897,8 @@ verde. Sin migraciones de base de datos en el tramo `b89a63e..869c041`.
 - **Hoja de facturas v2: 102 filas.** La factura de IVA mixto de Obramat
   (036-0010-554647) entra como dos líneas, una por tipo. Guía de conciliación
   actualizada con las respuestas de Diorka (anticipo de BigMat, alquiler).
+
+`548135f` (S176–S177: abonos y vales en la conciliación) liberado a
+producción el 30/11 por orden expresa del operador («If is ok, release that
+last adjustment»), con CI, navegador 953/953 y el recorrido en verde. Deploy
+con `release`: smoke, promoción y verify en verde.
