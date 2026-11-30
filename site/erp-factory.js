@@ -2455,10 +2455,21 @@ var ErpFactory = (() => {
     }
     const combos = [];
     if (config.maxCombinationSize > 1) {
-      const combinable = open.filter((d) => directionAgrees(movement, d)).filter((d) => openAmount(d) < Math.abs(movement.amountCents)).slice(0, 24);
-      for (const subset of subsets(combinable, config.maxCombinationSize)) {
-        const s = score(movement, subset, config);
-        if (s) combos.push(s);
+      const groups = /* @__PURE__ */ new Map();
+      for (const d of open) {
+        if (!directionAgrees(movement, d)) continue;
+        if (openAmount(d) >= Math.abs(movement.amountCents)) continue;
+        const key = normalise(d.counterparty ?? "");
+        const g = groups.get(key) ?? [];
+        if (g.length < 24) g.push(d);
+        groups.set(key, g);
+      }
+      for (const combinable of groups.values()) {
+        for (const subset of subsets(combinable, config.maxCombinationSize)) {
+          const s = score(movement, subset, config);
+          if (s && (s.reasons.includes("exactAmount") || s.reasons.includes("counterpartyNamed")))
+            combos.push(s);
+        }
       }
     }
     return [...singles, ...combos].sort(

@@ -161,6 +161,79 @@ describe("suggesting matches", () => {
     expect(s[0]!.docIds.sort()).toEqual(["a", "b"]);
   });
 
+  it("never adds up documents of two different payees", () => {
+    // One bank line pays one payee. A rent debit was offered «another
+    // supplier's invoice + a shop ticket» because the two came within 0,50 €.
+    const docs = [
+      doc({
+        id: "rent",
+        amountCents: 76500,
+        direction: "out",
+        counterparty: "Landlord Partners",
+      }),
+      doc({
+        id: "bath",
+        amountCents: 58806,
+        direction: "out",
+        counterparty: "Bathroom Supplies Ltd",
+      }),
+      doc({
+        id: "tkt",
+        amountCents: 17808,
+        direction: "out",
+        counterparty: "Hardware Store Ltd",
+      }),
+    ];
+    const s = suggestMatches(mv({ id: "m1", amountCents: -76575 }), docs, cfg());
+    expect(s.some((x) => x.combination)).toBe(false);
+  });
+
+  it("does not propose a combination that only comes close and names nobody", () => {
+    const shop = "Hardware Store Ltd";
+    const near = suggestMatches(
+      mv({ id: "m1", amountCents: -5738, text: "CARD PAYMENT 4471" }),
+      [
+        doc({ id: "a", amountCents: 2883, direction: "out", counterparty: shop }),
+        doc({ id: "b", amountCents: 2871, direction: "out", counterparty: shop }),
+      ],
+      cfg(),
+    );
+    expect(near.some((x) => x.combination)).toBe(false);
+    const named = suggestMatches(
+      mv({ id: "m1", amountCents: -5738, text: "HARDWARE STORE 12" }),
+      [
+        doc({ id: "a", amountCents: 2883, direction: "out", counterparty: shop }),
+        doc({ id: "b", amountCents: 2871, direction: "out", counterparty: shop }),
+      ],
+      cfg(),
+    );
+    expect(named.some((x) => x.combination)).toBe(true);
+  });
+
+  it("still combines documents of the same payee — one invoice, two tax lines", () => {
+    const s = suggestMatches(
+      mv({ id: "m1", amountCents: -17800 }),
+      [
+        doc({
+          id: "a",
+          amountCents: 11900,
+          direction: "out",
+          counterparty: "Builders Depot Ltd",
+        }),
+        doc({
+          id: "b",
+          amountCents: 5900,
+          direction: "out",
+          counterparty: "Builders Depot Ltd",
+        }),
+        doc({ id: "x", amountCents: 5900, direction: "out", counterparty: "Another Supplier Ltd" }),
+      ],
+      cfg(),
+    );
+    expect(s[0]).toMatchObject({ combination: true, differenceCents: 0 });
+    expect(s[0]!.docIds.sort()).toEqual(["a", "b"]);
+  });
+
   it("prefers one document that fits over two that happen to add up", () => {
     const s = suggestMatches(
       mv({ id: "m1", amountCents: -30000 }),

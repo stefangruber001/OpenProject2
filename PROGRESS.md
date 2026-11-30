@@ -4916,3 +4916,10 @@ con `release`: smoke, promoción y verify en verde.
 traspasos falsos) liberado a producción el 30/11 por orden expresa del
 operador («release it»), con CI, navegador 955/955 y el recorrido en verde.
 Deploy con `release`: smoke, promoción y verify en verde.
+
+## S179 · Propuestas de combinación con sentido
+
+- Una combinación de documentos sólo junta facturas del **mismo proveedor**, y
+  sólo se propone si cuadra al céntimo o el banco nombra al proveedor.
+  Con los datos reales: 664 combinaciones mostradas → 23, ninguna mezclando
+  proveedores; las propuestas exactas, intactas.

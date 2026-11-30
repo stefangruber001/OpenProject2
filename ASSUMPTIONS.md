@@ -12911,3 +12911,25 @@ algo ya estaba en el libro escrito de otra forma, y la aplicación no lo veía.
   que marca.
 
 Banco 76/76 (+4), facturas 63/63 (+4), y tres comprobaciones en el navegador (955/955).
+
+## S179 · Las propuestas de combinación: un solo pagador, y que se lo ganen
+
+El alquiler de 765,75 € (Amat Immobiliaris) recibía tres propuestas al 30 %,
+las tres «la factura de Deyban + uno o dos tiques de BigMat» — sumas que
+caían a menos de 0,50 € del cargo — mientras su factura (Luengo «7», 765,00 €)
+sólo aparecía en Candidatos. Con cien tiques pequeños de una tienda en el
+libro, casi cualquier importe se construye sumando.
+
+**Decisión, en la capacidad de conciliación (genérica, sin conocimiento de
+sector ni de país):** una combinación sólo junta documentos de **un mismo
+tercero** — una línea del banco paga a un solo destinatario —, y sólo se
+propone si **cuadra al céntimo o la línea del banco nombra al tercero**. Las
+propuestas de un solo documento no cambian.
+
+Medido con los 294 movimientos reales y las 101 facturas: combinaciones
+mostradas 664 → 23; de terceros distintos 171 → 0; propuestas de arriba con
+importe exacto 96 → 96 (no se pierde ninguna buena). La de Obramat (dos líneas
+de IVA, 178,00 €) sigue arriba al 65 %, y la devolución de BigMat encuentra su
+abono al 65 %.
+
+Capacidad 39/39 (+3), navegador 955/955. El paquete `site/erp-factory.{js,cjs}` regenerado.

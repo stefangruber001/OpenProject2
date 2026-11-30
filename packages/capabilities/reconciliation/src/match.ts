@@ -277,13 +277,33 @@ export function suggestMatches(
     // Only documents that could not explain it alone are worth combining, and
     // only the plausible ones: without this bound the subset walk over a busy
     // quarter's invoices is the slowest thing on the screen.
-    const combinable = open
-      .filter((d) => directionAgrees(movement, d))
-      .filter((d) => openAmount(d) < Math.abs(movement.amountCents))
-      .slice(0, 24);
-    for (const subset of subsets(combinable, config.maxCombinationSize)) {
-      const s = score(movement, subset, config);
-      if (s) combos.push(s);
+    //
+    // And only documents of ONE counterparty. A single bank line pays one
+    // payee; adding up whoever happens to be open is arithmetic, not
+    // evidence. A real quarter showed it: with a hundred small tickets of one
+    // shop in the book, almost any amount could be built from another
+    // supplier's invoice plus a ticket or two, and a rent payment was offered
+    // three such combinations while its own invoice went unproposed. Documents
+    // with no counterparty form a group of their own, as before.
+    const groups = new Map<string, CandidateDoc[]>();
+    for (const d of open) {
+      if (!directionAgrees(movement, d)) continue;
+      if (openAmount(d) >= Math.abs(movement.amountCents)) continue;
+      const key = normalise(d.counterparty ?? "");
+      const g = groups.get(key) ?? [];
+      if (g.length < 24) g.push(d);
+      groups.set(key, g);
+    }
+    // And a combination has to EARN its place: to the cent, or with the bank
+    // line naming who it paid. Several documents that only come close are
+    // the commonest coincidence there is — two tickets of a shop the line
+    // does not even name, offered for a charge at another shop.
+    for (const combinable of groups.values()) {
+      for (const subset of subsets(combinable, config.maxCombinationSize)) {
+        const s = score(movement, subset, config);
+        if (s && (s.reasons.includes("exactAmount") || s.reasons.includes("counterpartyNamed")))
+          combos.push(s);
+      }
     }
   }
 
