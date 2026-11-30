@@ -4879,3 +4879,11 @@ y tipos OK.
   la lectura de facturas capturadas.
 - Prueba nueva en el navegador que simula Safari: falla contra el código
   anterior con el mismo bucle, pasa 6/6 con el arreglo.
+
+## Liberado a producción · 30/11
+
+`869c041` (S168–S175: hoja de proveedores, carga masiva de facturas, informe
+para la gestoría, PDF de tarjetas y del extracto «Movimientos», Safari) pasa a
+`:main` por orden expresa del operador tras probarlo en dev («works. Please
+release it.»). Deploy con `release`: imágenes, smoke, promoción y verify en
+verde. Sin migraciones de base de datos en el tramo `b89a63e..869c041`.
