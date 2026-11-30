@@ -4870,3 +4870,12 @@ Puertas: navegador 942/942 · PDF 57/57 · Excel 72/72 · manejabilidad 663/663
 · facturas 52/52 · proveedores 43/43 · year-sim 149/149 · source-audit
 158/158 en+ca · workspace-audit 0/0 · diccionario completo · boundaries, lint
 y tipos OK.
+
+## S175 · Los PDF se leen en Safari
+
+- **Ningún PDF se leía en Safari** (Mac o iPhone): pdf.js recorre un stream
+  con `for await`, que Safari no admite. Polyfill en la página y en el worker,
+  sin tocar el fichero vendorizado. Afectaba al extracto, a las tarjetas y a
+  la lectura de facturas capturadas.
+- Prueba nueva en el navegador que simula Safari: falla contra el código
+  anterior con el mismo bucle, pasa 6/6 con el arreglo.

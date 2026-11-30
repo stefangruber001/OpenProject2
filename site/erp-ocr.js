@@ -94,9 +94,54 @@
     };
   }
 
+  /* SAFARI CANNOT `for await` A STREAM — in any version, not only old ones.
+     `pdf.min.mjs` reads every page's text as `for await (const t of e)` over
+     a ReadableStream, which Chrome and Firefox make async-iterable and Safari
+     does not. On a Mac or an iPhone every PDF died at its first page with
+     «undefined is not a function (near '...t of e...')» — the operator's bank
+     statement and both card listings on dev, the same day. The standard
+     shape, built from the reader every Safari has: `next` reads, `return`
+     cancels (or only lets go, with `preventCancel`) and releases the lock. */
+  function ensureStreamIteration(scope) {
+    var RS = scope.ReadableStream;
+    var AI = scope.Symbol && scope.Symbol.asyncIterator;
+    if (!RS || !AI || typeof RS.prototype[AI] === "function") return;
+    var values = function (opts) {
+      var reader = this.getReader();
+      var keep = !!(opts && opts.preventCancel);
+      var it = {
+        next: function () {
+          return reader.read();
+        },
+        return: function (value) {
+          var done = function () {
+            reader.releaseLock();
+            return { done: true, value: value };
+          };
+          return keep ? Promise.resolve(done()) : reader.cancel(value).then(done, done);
+        },
+      };
+      it[AI] = function () {
+        return this;
+      };
+      return it;
+    };
+    var define = function (key, fn) {
+      Object.defineProperty(RS.prototype, key, {
+        value: fn,
+        writable: true,
+        configurable: true,
+        enumerable: false,
+      });
+    };
+    if (typeof RS.prototype.values !== "function") define("values", values);
+    define(AI, RS.prototype.values);
+  }
+
   function loadPdfjs() {
     if (!pdfjsP) {
       ensureWithResolvers(root);
+      ensureStreamIteration(root);
       pdfjsP = import(V + "pdfjs/pdf.min.mjs").then(function (m) {
         /* The WORKER is a second JavaScript realm and gets no polyfill from
            here — `pdf.worker.min.mjs` calls `withResolvers` too, and a shim

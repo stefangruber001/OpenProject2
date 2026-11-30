@@ -12795,3 +12795,32 @@ Cruzando el extracto y los dos listados de tarjeta con las 100 facturas:
 El cliente dice que el número de la Nota Fiscal no le hace falta ahora a la
 gestoría: las 52 marcas «falta el número fiscal» se quedan como aviso, no
 como bloqueo.
+
+## S175 · Safari no sabe recorrer un stream: ningún PDF se leía en un Mac
+
+El operador probó en dev el extracto de la cuenta y los dos listados de
+tarjeta del cliente, y los tres murieron con el mismo mensaje: «undefined is
+not a function (near '...t of e...')». No era el fichero. `pdfjs-dist@6` lee
+el texto de cada página con `for await (const t of e)` sobre un
+ReadableStream; Chrome y Firefox lo permiten, **Safari no, en ninguna
+versión**. En un Mac o un iPhone ningún PDF pasaba de la primera página — la
+lectura de facturas capturadas tampoco. La batería del navegador corre en
+Chromium, y por eso no lo había visto.
+
+**Decisión: el mismo remedio que `Promise.withResolvers` (PK10-S1).** Un
+polyfill nuestro, instalado en la página antes de cargar pdf.js
+(`ensureStreamIteration` en `site/erp-ocr.js`) y en el envoltorio del worker
+(`site/pdfjs-worker-shim.mjs`), que es otro reino de JavaScript. No se toca el
+fichero vendorizado: lo regenera `tools/vendor-ocr.mjs` y un arreglo escrito
+dentro se borraría en silencio. Sólo se instala si falta: donde el navegador
+ya sabe, no cambia nada.
+
+La prueba nueva del navegador (`testSafariStreams`) borra exactamente lo que
+le falta a Safari y lleva por la puerta real el lector de capturas, el
+extracto «Movimientos» y un listado de tarjeta. Contra el código anterior
+falla con el mismo bucle («e is not async iterable», la redacción de
+Chromium); con el arreglo pasa 6/6. Navegador completo 948/948 (eran 942).
+
+De paso: una cuenta creada no deja cambiar después ni su tipo ni su saldo
+inicial (`updateBankAccount` sólo admite nombre, IBAN y notas). Una cuenta sin
+movimientos se borra y se vuelve a crear; es lo que se le indica al operador.

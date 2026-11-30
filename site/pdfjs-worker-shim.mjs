@@ -34,4 +34,39 @@ if (typeof Promise.withResolvers !== "function") {
   };
 }
 
+/* And the stream iteration Safari lacks in every version (see
+   `ensureStreamIteration` in site/erp-ocr.js): the worker `for await`s a
+   decompression stream, and a worker is its own realm here too. */
+if (
+  typeof ReadableStream === "function" &&
+  typeof ReadableStream.prototype[Symbol.asyncIterator] !== "function"
+) {
+  const values = function (opts) {
+    const reader = this.getReader();
+    const keep = !!(opts && opts.preventCancel);
+    return {
+      next: () => reader.read(),
+      return(value) {
+        const done = () => {
+          reader.releaseLock();
+          return { done: true, value };
+        };
+        return keep ? Promise.resolve(done()) : reader.cancel(value).then(done, done);
+      },
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+    };
+  };
+  const define = (key, fn) =>
+    Object.defineProperty(ReadableStream.prototype, key, {
+      value: fn,
+      writable: true,
+      configurable: true,
+      enumerable: false,
+    });
+  if (typeof ReadableStream.prototype.values !== "function") define("values", values);
+  define(Symbol.asyncIterator, ReadableStream.prototype.values);
+}
+
 await import("./vendor/pdfjs/pdf.worker.min.mjs");

@@ -84,6 +84,7 @@ async function main() {
     testPresupuestador,
     testCapture,
     testOlderPhone,
+    testSafariStreams,
     testSupplierBillEntry,
     testVariationBudget,
     testProjectTracking,
@@ -6064,6 +6065,120 @@ async function testOlderPhone(browser, base) {
     else bad("older phone: honest badge after a failed read", JSON.stringify(kept.badge));
   } catch (e) {
     bad("older phone (PK10-S1)", String(e).slice(0, 200));
+  } finally {
+    await pg.close();
+  }
+}
+
+/**
+ * SAFARI, ANY VERSION: a stream it cannot `for await`.
+ *
+ * `pdfjs-dist@6` reads a page's text with `for await (const chunk of stream)`
+ * over a ReadableStream. Chrome and Firefox make a ReadableStream async
+ * iterable; Safari does not, in any version — so on a Mac or an iPhone every
+ * PDF died at the first page with WebKit's wording, «undefined is not a
+ * function (near '...t of e...')», the minified loop itself. The operator hit
+ * it importing the client's bank statement and both card listings on dev.
+ * This suite runs in Chromium, which is why nothing here saw it.
+ *
+ * Deleting the two members is the simulation: it is exactly what Safari lacks.
+ * Every PDF door goes through `ErpOcr.loadPdfjs`, so the capture reader and
+ * the bank importer are both driven through it, with real fixture files.
+ */
+async function testSafariStreams(browser, base) {
+  const pg = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+  const errs = [];
+  attachConsole(pg, errs);
+  try {
+    await pg.addInitScript(() => {
+      delete ReadableStream.prototype[Symbol.asyncIterator];
+      delete ReadableStream.prototype.values;
+    });
+    await pg.goto(`${base}/erp.html#banking`, { waitUntil: "networkidle" });
+    await bootedShell(pg);
+    await pg.waitForTimeout(600);
+    const gone = await pg.evaluate(() => typeof ReadableStream.prototype[Symbol.asyncIterator]);
+    if (gone === "undefined") ok("safari: the browser under test cannot iterate a ReadableStream");
+    else bad("safari: the simulation applied", `asyncIterator is ${gone}`);
+
+    await installPdfBuilder(pg);
+    const read = await pg.evaluate(async () => {
+      try {
+        const rec = await ErpOcr.recognise(window.__makeTextPdf(), {});
+        const text = (
+          Array.isArray(rec.text) ? rec.text.join("\n") : String(rec.text || "")
+        ).trim();
+        return { ok: true, engine: rec.engine, hasNif: /A08932907/.test(text) };
+      } catch (e) {
+        return { ok: false, message: String((e && e.message) || e).slice(0, 160) };
+      }
+    });
+    if (read.ok && read.engine === "pdf-text" && read.hasNif)
+      ok("safari: a document's PDF text layer is read");
+    else bad("safari: capture reader", JSON.stringify(read));
+
+    const chooseAcc = (id) =>
+      pg.evaluate((x) => {
+        if (bankAcc === x) return;
+        const row = document.querySelector(`#view [data-acct="${x}"]`);
+        if (row) row.click();
+      }, id);
+    const accId = (name) =>
+      pg.evaluate((n) => (erp.state.bankAccounts.find((a) => a.name === n) || {}).id || null, name);
+    const preview = () =>
+      pg.evaluate(() => {
+        const go = document.querySelector("#drawer.on #stGo");
+        const modal = [...document.querySelectorAll("body *")]
+          .map((e) => e.textContent)
+          .find((t) => /is not a function|not async iterable/.test(t || ""));
+        return {
+          drawer: !!go,
+          disabled: go ? go.disabled : null,
+          text: go ? go.closest(".card").textContent.replace(/\s+/g, " ").slice(0, 600) : "",
+          broke: modal ? modal.slice(0, 120) : "",
+        };
+      });
+
+    // The account statement, in the layout the client's real one came in.
+    await makeAccount(pg, "BBVA Safari E2E", "bank");
+    await chooseAcc(await accId("BBVA Safari E2E"));
+    await pg.waitForTimeout(500);
+    await pg.setInputFiles("#bkFile", "tests/fixtures/bbva-movimientos.pdf");
+    await pg.waitForTimeout(2000);
+    const pv = await preview();
+    if (pv.drawer && !pv.disabled && /Movimientos nuevos\s*36/.test(pv.text) && !pv.broke)
+      ok("safari: the «Movimientos» statement PDF previews all 36 movements");
+    else bad("safari: statement PDF", JSON.stringify(pv));
+    await pg.click("#stGo");
+    await pg.waitForTimeout(800);
+    const landed = await pg.evaluate(
+      (id) => {
+        const mine = erp.state.movements.filter((m) => m.accountId === id);
+        const acc = erp.state.bankAccounts.find((a) => a.id === id);
+        return { n: mine.length, opening: acc && acc.openingCents };
+      },
+      await accId("BBVA Safari E2E"),
+    );
+    if (landed.n === 36 && landed.opening === 1234567)
+      ok("safari: …36 movements imported, and the opening balance learned from the file");
+    else bad("safari: statement imported", JSON.stringify(landed));
+
+    // And a card listing, onto a card account.
+    await makeAccount(pg, "Tarjeta Safari E2E", "card");
+    await chooseAcc(await accId("Tarjeta Safari E2E"));
+    await pg.waitForTimeout(500);
+    await pg.setInputFiles("#bkFile", "tests/fixtures/bbva-tarjeta.pdf");
+    await pg.waitForTimeout(2000);
+    const cpv = await preview();
+    if (cpv.drawer && !cpv.disabled && /Movimientos nuevos\s*54/.test(cpv.text) && !cpv.broke)
+      ok("safari: a card listing PDF previews all 54 movements");
+    else bad("safari: card PDF", JSON.stringify(cpv));
+
+    const real = errs.filter((e) => !/favicon|net::ERR/i.test(e));
+    if (!real.length) ok("safari: no console/page errors");
+    else bad("safari: console/page errors", real.slice(0, 3).join(" | "));
+  } catch (e) {
+    bad("safari streams", String(e).slice(0, 200));
   } finally {
     await pg.close();
   }
