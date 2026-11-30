@@ -4911,3 +4911,8 @@ con `release`: smoke, promoción y verify en verde.
   con el mismo proveedor, fecha y base se reconoce como ya registrada.
 - **Traspasos:** las compras con tarjeta ya no se proponen como traspaso, y
   «seguro» exige el importe exacto.
+
+`e1d0508` (S178: duplicados de otro formato, facturas escritas a mano,
+traspasos falsos) liberado a producción el 30/11 por orden expresa del
+operador («release it»), con CI, navegador 955/955 y el recorrido en verde.
+Deploy con `release`: smoke, promoción y verify en verde.
