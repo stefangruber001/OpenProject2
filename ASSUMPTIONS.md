@@ -12711,3 +12711,87 @@ Cruzando los dos listados (01/10–27/11) con las 100 facturas preparadas:
   bares, ropa, combustible, suscripciones de software — y **materiales de
   proveedores que no están en la carpeta** (Suministros Eléctricos Quars
   169,28 €, Corella Idaplac 66,94 €, una ferretería 48,25 €).
+
+## S174 · El extracto «Movimientos» de BBVA, y el céntimo de la factura
+
+El cliente mandó el extracto de la cuenta corriente (01/10–27/11/2026) tal
+como lo exporta hoy la web de BBVA: «Movimientos», seis columnas — F.
+CONTABLE, F. VALOR, CÓDIGO, CONCEPTO|BENEF./ORDENANTE, IMPORTE, SALDO. El
+lector de extractos lo **leyó al céntimo**: 294 movimientos, cada saldo
+empalma con el siguiente, 3.347,02 € + 4.642,01 € = 7.989,03 €. Y puso las
+palabras equivocadas junto a casi todos.
+
+**El concepto va centrado en la línea de la fecha, no debajo.** Con dos
+líneas o más, la primera queda POR ENCIMA de la fecha, y la regla del
+«Extracto integral» — una línea después de una fecha es de esa fecha — le
+daba a cada movimiento la primera línea del siguiente. Un pago a un autónomo
+decía «FACTURA 005 TRANSFERENCIAS», un repostaje «… PAGO DE NOMINAS». El
+dinero bien y las palabras no: y las palabras son lo que el gestor lee junto
+al dinero, y donde miran las reglas de comercio (BNK-05).
+
+**Decisión: cada línea suelta va a la línea de fecha MÁS CERCANA de su
+página.** Dentro de un concepto las líneas están a 5–15 puntos de su fecha;
+entre dos movimientos hay unos 26. Importe y saldo son los dos «… EUR» de la
+línea de fecha, en ese orden. Reversible: es un lector más, elegido por la
+cabecera (F. CONTABLE + CÓDIGO + SALDO); el del «Extracto integral» no ha
+cambiado una línea, y una prueba lo comprueba.
+
+**La tarjeta es el PRIMER número de su línea.** Un pago con tarjeta lleva una
+línea propia, «5529…8442 COMERCIO» o con el número enmascarado; la de un
+cajero acaba con el número del cajero («… 01823090 999»), y leer los últimos
+cuatro dígitos de la línea nombraba una tarjeta …0999 que no existe.
+
+El fixture (`tests/fixtures/make-bbva-movimientos-pdf-fixture.py`) reproduce
+la forma con valores inventados — 36 movimientos, tres páginas, los dos
+tamaños de letra con sus separaciones reales, el cero recortado («-3,9 EUR»),
+el cajero — y una prueba exige que **leído a la antigua siga saliendo mal**:
+si el fixture deja de llevar la trampa, la prueba lo dice.
+
+### El céntimo lo dice la factura
+
+Dos tiques de Obramat dicen 23,42 € y 16,45 €, y el banco cargó 23,42 € y
+16,45 €. La carga de facturas guardaba 23,43 € y 16,46 €: calculaba el IVA
+como base × tipo redondeado sobre el total, y quien emite redondea por
+línea. Un céntimo de diferencia es una factura que no casa con su cargo, y un
+IVA soportado que el documento no dice.
+
+**Decisión: si la hoja trae el total y cuadra con el tipo (±1 céntimo, como
+ya se comprobaba), el IVA es el que ese total implica** — total − base +
+retención — y el total guardado es el del papel. Sin total en la hoja, el IVA
+se calcula como antes. El tipo sigue siendo el que se escribe o se deduce; lo
+que cambia es sólo la cifra. Con las 100 facturas preparadas: 2 se guardaban
+un céntimo lejos de su documento, ahora 0.
+
+### Lo que el extracto dice de la conciliación (prueba en seco)
+
+Cruzando el extracto y los dos listados de tarjeta con las 100 facturas:
+
+- **91 de 100 casan** con un movimiento al céntimo (80 en la cuenta, 10 en la
+  tarjeta de Enric, y el anticipo de Saltoki: la transferencia de 270,36 € del
+  28/10 es la factura 411677 del 08/11). Los autónomos y el alquiler se pagan
+  10–21 días después de la fecha de la factura: la ventana de días no puede
+  ser la de un tique.
+- **Corrijo S173: no hay una tercera tarjeta.** Los seis tiques de Obramat
+  dicen «…1291», y sus seis importes están en la cuenta corriente, pagados con
+  la tarjeta de débito …8442 («OBRAMAT HOSPITALET», «OBM BADALONA»). Un pago
+  con el móvil lleva un número de dispositivo, no el de la tarjeta. El nombre
+  de comercio del banco no es «Bricoman» ni siempre «Obramat»: «OBM» también.
+- **Las cuatro «ADEUDO MENSUAL DE TARJETA»** suman 3.004,64 €, exactamente los
+  cuatro «RECIBO MES ANTERIOR» de las dos tarjetas de crédito.
+- **Sin documento en la carpeta**: las transferencias a Lores Metal
+  (7.516,69 €), Mármoles Oller (2.893,78 €), una segunda de Fernando Bustos
+  (2.879,80 €), Saltoki «presupuesto 59…» (1.153,13 €), Diorka Adamez
+  (865,68 €), Union Familiar Cala (786,50 €), Carlos Alberto (653,40 €),
+  D de Disseny (633,74 €), Univertec (417,45 €), Mera Cuines (411,40 €), Mausa
+  (308,05 €), Starp (56,87 €) y un «recibo luz 5 meses» (265,68 €); los
+  recibos domiciliados (alquiler a Amat Immobiliaris 765,75 € ×2 — la factura
+  dice 765,00 € —, Serveis a Empreses 605,00 € ×2, seguros, alarma, agua,
+  teléfono); 18 cargos de BigMat posteriores al 20/11, donde acaba su
+  listado; las nóminas (2 × 4.500 €) y los impuestos (3.156,90 €), cuyo
+  documento es de la gestoría.
+- **Ingresos**: 24 cobros, 69.744,21 €, más un abono de 75,68 €. Se concilian
+  contra las facturas emitidas desde el ERP, que no están en este entorno.
+
+El cliente dice que el número de la Nota Fiscal no le hace falta ahora a la
+gestoría: las 52 marcas «falta el número fiscal» se quedan como aviso, no
+como bloqueo.

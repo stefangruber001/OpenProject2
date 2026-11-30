@@ -480,7 +480,19 @@
         return sameDoc(b.supplierId, b.number, b.supplierDocRef, b.date);
       })[0];
       var sign = credit ? -1 : 1;
-      var vatAbs = ErpEngine.pctOf(baseAbs, vatBp);
+      /* EL TOTAL DEL DOCUMENTO MANDA AL CÉNTIMO.
+         El tipo dice qué impuesto es; la cifra del impuesto la dice la
+         factura. Quien la emite redondea por línea, y base × tipo redondeado
+         sobre el total puede caer un céntimo al otro lado: dos tiques de
+         Obramat del T4 (19,36 € de base) dicen 23,42 € y el banco cargó
+         23,42 €, pero 19,36 × 1,21 da 23,43 €. Guardar el calculado deja la
+         factura un céntimo lejos de su cargo — no concilia — y declara un IVA
+         soportado que el documento no dice. Si la hoja trae un total que ya
+         cuadró con el tipo (±1 céntimo, comprobado arriba), el IVA es el que
+         ese total implica; sin total, el calculado. */
+      var irpfAbs = ErpEngine.pctOf(baseAbs, irpfBp);
+      var vatAbs =
+        totalAbs != null ? totalAbs - baseAbs + irpfAbs : ErpEngine.pctOf(baseAbs, vatBp);
       if (prior) {
         var differs =
           Math.abs(prior.baseCents - sign * baseAbs) > 1 ? "con otra base en el libro" : "";
@@ -516,7 +528,7 @@
         vatBp: vatBp,
         vatCents: sign * vatAbs,
         irpfBp: irpfBp,
-        totalCents: sign * totalFor(vatBp),
+        totalCents: sign * (baseAbs + vatAbs - irpfAbs),
         flags: flags,
       });
     });

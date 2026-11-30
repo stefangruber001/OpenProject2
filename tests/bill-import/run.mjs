@@ -341,6 +341,48 @@ const errOf = (p, r) => (p.errors.find((e) => e.row === r.row) || {}).msg || "";
   );
 }
 
+/* ---------- 4b · el céntimo lo dice la factura, no la multiplicación ---------- */
+{
+  /* Dos tiques reales de Obramat: 19,36 € de base, 23,42 € de total, y el
+     banco cargó 23,42 €. 19,36 × 1,21 = 23,4256 → 23,43 €. */
+  const erp = freshErp();
+  const r = {
+    ticket: row({ supplierTaxId: OBR, number: "036-0010-521534", base: "19,36", total: "23,42" }),
+    refund: row({
+      supplierTaxId: OBR,
+      number: "036-0010-521999",
+      kind: "Rectificativa",
+      base: "-19,36",
+      total: "-23,42",
+    }),
+    noTotal: row({ supplierTaxId: OBR, number: "036-0010-522000", base: "19,36", vatRate: "21" }),
+  };
+  const p = plan(erp, Object.values(r));
+  const c = (x) => p.creates.find((k) => k.row === x.row) || {};
+  is(
+    c(r.ticket).totalCents === 2342 && c(r.ticket).vatCents === 406 && c(r.ticket).vatBp === 2100,
+    "un total a un céntimo del calculado se guarda como lo dice la factura (23,42, IVA 4,06 al 21 %)",
+    JSON.stringify(c(r.ticket)),
+  );
+  is(
+    c(r.refund).totalCents === -2342 && c(r.refund).vatCents === -406,
+    "y lo mismo en un abono, con su signo",
+    JSON.stringify(c(r.refund)),
+  );
+  is(
+    c(r.noTotal).totalCents === 2343,
+    "sin total en la hoja no hay documento que obedecer: el IVA se calcula (23,43)",
+    JSON.stringify(c(r.noTotal)),
+  );
+  const done = B.applyFacturas(erp, p, "t");
+  const stored = erp.state.bills.find((b) => b.number === "036-0010-521534");
+  is(
+    done.failed.length === 0 && stored && stored.totalCents === 2342,
+    "el motor lo guarda con 23,42 €: el cargo del banco concilia al céntimo",
+    JSON.stringify({ failed: done.failed, total: stored && stored.totalCents }),
+  );
+}
+
 /* ---------- 5 · el proveedor ---------- */
 {
   const erp = freshErp();

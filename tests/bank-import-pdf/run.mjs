@@ -346,6 +346,115 @@ assert(
     "card: the same listing again is all duplicates",
   );
 }
+// =============================================================================
+// THE «MOVIMIENTOS» LISTING — the account as BBVA's web exports it today.
+// The client's real export read every amount and balance to the cent and filed
+// almost every DESCRIPTION against the wrong movement: the text is centred on
+// the date line, so its first line sits above the date. The fixture
+// reproduces that shape with invented values; see
+// tests/fixtures/make-bbva-movimientos-pdf-fixture.py for every trap it carries.
+{
+  const { pdfLines, groupLines, parseRowGroup } = require("../../site/erp-import-pdf.js");
+  const mbuf = readFileSync(new URL("../fixtures/bbva-movimientos.pdf", import.meta.url));
+  const mv = await parseBbvaPdf(new Uint8Array(mbuf), pdfjs);
+  assert(
+    mv.layout === "movimientos" && mv.rows.length === 36 && mv.skipped === 0,
+    "movimientos: recognised, every movement on all three pages read, no header taken for one",
+    `${mv.layout}/${mv.rows.length}/${mv.skipped}`,
+  );
+  const breaks = mv.rows.filter(
+    (r, i) => i > 0 && r.balanceCents !== mv.rows[i - 1].balanceCents + r.amountCents,
+  );
+  assert(
+    breaks.length === 0 &&
+      mv.rows[0].balanceCents - mv.rows[0].amountCents === 1234567 &&
+      mv.rows[mv.rows.length - 1].balanceCents === 1331438,
+    "movimientos: oldest first, every balance joins the next, 12.345,67 opens and 13.314,38 closes",
+    `${breaks.length} breaks`,
+  );
+
+  /* THE TRAP, proved present: the statement reader's rule («a line after a
+     date belongs to that date») on this same file hands each movement the
+     next one's opening line. If this stops failing, the fixture stopped
+     carrying the shape that broke the real file. */
+  const naive = groupLines(await pdfLines(new Uint8Array(mbuf), pdfjs))
+    .map(parseRowGroup)
+    .filter(Boolean);
+  assert(
+    naive.some((r) => r.amountCents === -100430 && /TRANSFERENCIA RECIBIDA/.test(r.concept)),
+    "movimientos: the fixture carries the trap — read the old way, a payment says «TRANSFERENCIA RECIBIDA»",
+  );
+
+  const at = (cents) => mv.rows.filter((r) => r.amountCents === cents);
+  const pay = at(-100430)[0];
+  assert(
+    pay && pay.observations === "TRANSFERENCIA REALIZADA" && pay.merchantText === "FACTURA 005",
+    "movimientos: a payment says what it is and to what, and nothing of its neighbours",
+    JSON.stringify(pay),
+  );
+  const payroll = at(-450000)[0];
+  assert(
+    payroll && payroll.concept === "PAGO DE NOMINAS NOMINA SEPTIEMBRE",
+    "movimientos: the payroll keeps its own words, not the card payment printed above it",
+    payroll && payroll.concept,
+  );
+  const shop = at(-2342)[0];
+  assert(
+    shop &&
+      shop.observations === "PAGO CON TARJETA EN HOGAR, BRICOLAJE, JARDINERIA Y MASCOTA" &&
+      shop.merchantText === "ALMACEN CONSTR.-PRUEBA ES" &&
+      shop.card === "…8765",
+    "movimientos: a card payment — both 8 pt lines, the shop (and its continuation) for the rules, the card",
+    JSON.stringify(shop),
+  );
+  assert(
+    at(-3208)[0].card === "…8765" &&
+      at(-3208)[0].merchantText === "LA PLATAFORMA SANT JUST DESVERN ES",
+    "movimientos: a masked card number («************8765») names the same card",
+    JSON.stringify(at(-3208)[0]),
+  );
+  assert(
+    at(-100000)[0].card === "…4321" && at(-390)[0].card === "…4321",
+    "movimientos: a cash withdrawal's card is the line's FIRST token, not the ATM id at its end",
+    `${at(-100000)[0].card}/${at(-390)[0].card}`,
+  );
+  assert(
+    at(-390).length === 1 && at(-100430).length === 1,
+    "movimientos: «-3,9 EUR» and «-1.004,3 EUR» — the trimmed zero — are 3,90 and 1.004,30",
+  );
+  const settle = mv.rows.filter((r) => r.concept === "ADEUDO MENSUAL DE TARJETA");
+  assert(
+    settle.length === 2 && settle.every((r) => r.merchantText === "" && !r.card),
+    "movimientos: a one-line description, printed on the date line itself, is still read",
+  );
+  const water = at(-8257)[0];
+  assert(
+    water.valueDate === "2026-10-06" &&
+      water.accountingDate === "2026-10-05" &&
+      water.opCode === "00148" &&
+      water.merchantText === "SUMINISTROS DE AGUA DE PRUEBA",
+    "movimientos: the value date, the CÓDIGO and a direct debit's creditor",
+    JSON.stringify(water),
+  );
+  assert(
+    mv.rows.filter((r) => r.card).length === 24 &&
+      mv.rows.filter((r) => r.amountCents > 0).length === 3,
+    "movimientos: 24 card movements, 3 receipts",
+  );
+
+  /* Through the same door as any statement, and idempotent. */
+  const em = new ERP("2026-11-27");
+  const acct = em.addBankAccount({ name: "Cuenta de prueba" }, "bo");
+  const made = em.importMovements(acct.id, em.previewImport(acct.id, mv.rows).fresh, "bo");
+  assert(
+    made.length === 36 && made.filter((m) => m.card === "…4321").length === 2,
+    "movimientos: imported onto the account, 36 movements, the cards kept",
+  );
+  assert(
+    em.previewImport(acct.id, mv.rows).fresh.length === 0,
+    "movimientos: the same export again is all duplicates",
+  );
+}
 {
   /* And the statement reader is still the statement reader: the refactor that
      keeps positions for the card did not change a single line it returns. */

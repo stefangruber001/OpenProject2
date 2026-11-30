@@ -4845,3 +4845,28 @@ manejabilidad 663/663 · facturas 48/48 · proveedores 43/43 · year-sim
 149/149 · migraciones 154/154 · real-life 8/8 · source-audit 158/158 en+ca
 · workspace-audit 0/0 · páginas 107/83 · diccionario completo ·
 boundaries, lint y tipos OK.
+
+## S174 · El extracto «Movimientos» de BBVA, y el céntimo de la factura
+
+- **El lector de PDF reconoce el extracto «Movimientos»** de la web de BBVA y
+  pone cada concepto en su movimiento: va centrado en la línea de la fecha, y
+  el lector del «Extracto integral» le daba a cada movimiento la primera
+  línea del siguiente. El extracto real del cliente: 294 movimientos, 0 sin
+  leer, saldos al céntimo, cada concepto en el suyo; tarjetas …8442 y …8368
+  (la del cajero, por el primer número de su línea, no por el del cajero).
+- **La carga de facturas guarda el total del papel**: si la hoja trae total y
+  cuadra con el tipo, el IVA es el que ese total implica. Dos tiques de
+  Obramat se guardaban un céntimo por encima de su cargo; ahora casan.
+- **Corregido S173**: no hay tercera tarjeta; Obramat se pagó con la de
+  débito …8442 de la cuenta corriente.
+- **Prueba en seco** (extracto + dos tarjetas + 100 facturas): 91 casan al
+  céntimo. Lo que falta para conciliar está en ASSUMPTIONS S174.
+
+Catorce comprobaciones nuevas en el lector de PDF (57/57, eran 43), con un
+fixture nuevo que reproduce la forma del extracto con valores inventados, y
+cuatro en la carga de facturas (52/52, eran 48).
+
+Puertas: navegador 942/942 · PDF 57/57 · Excel 72/72 · manejabilidad 663/663
+· facturas 52/52 · proveedores 43/43 · year-sim 149/149 · source-audit
+158/158 en+ca · workspace-audit 0/0 · diccionario completo · boundaries, lint
+y tipos OK.

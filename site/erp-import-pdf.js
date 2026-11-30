@@ -361,6 +361,146 @@
     };
   }
 
+  /* ===================== THE «MOVIMIENTOS» LISTING ============================
+     The account's movements as BBVA's web exports them today: «Movimientos»,
+     six columns — F. CONTABLE, F. VALOR, CÓDIGO, CONCEPTO|BENEF./ORDENANTE,
+     IMPORTE, SALDO. The statement reader above read the client's real one to
+     the cent — 294 movements, every balance joining the next — and still
+     filed almost every description against the WRONG movement.
+
+     Because the description is not written under its date line, as in the
+     «Extracto integral»: it is CENTRED on it. The first line sits ABOVE the
+     date, the rest below, and «a line after a date belongs to that date»
+     handed each movement's opening line to the movement before. A fuel
+     charge read «ESCLATOIL … PAGO DE NOMINAS», a transfer read «FACTURA 005
+     TRANSFERENCIAS». The money was right and every word next to it was not —
+     and the words are what a gestor reads beside the money.
+
+     So each loose line goes to the date line NEAREST to it on its page:
+     inside a description the lines are 5–15 points apart, between two
+     movements there are about 26. Amount and balance are the two «… EUR»
+     tokens of the date line, in that order — they are right-aligned and
+     start left of their own header, so a position test would misfile them.
+
+     A card payment names the card and the shop on a line of its own
+     («5529310011918442 PLATAFORMA CONSTR.-SANT J…», or with the number
+     masked): the shop becomes `merchantText`, where BNK-05's rules look, and
+     the card's last four digits are kept on the movement. */
+  const DMY = /^\d{2}\/\d{2}\/\d{4}$/;
+  const EUR_TOKEN = /^-?[\d.]+(,\d{1,2})? EUR$/;
+  const PAN_LINE = /^(?:\d{16}|\*{12}\d{4})\s+(.*)$/;
+  function isMovimientosListing(itemPages) {
+    return itemPages.some((rows) =>
+      rows.some((l) => {
+        const f = l.items.map((i) => foldU(i.str));
+        return f.includes("F. CONTABLE") && f.includes("CODIGO") && f.includes("SALDO");
+      }),
+    );
+  }
+  function parseMovimientosListing(itemPages) {
+    const rows = [];
+    let skipped = 0;
+    for (const lines of itemPages) {
+      const head = lines.find((l) => {
+        const f = l.items.map((i) => foldU(i.str));
+        return f.includes("F. CONTABLE") && f.includes("CODIGO");
+      });
+      if (!head) continue;
+      const hx = {};
+      for (const it of head.items) hx[foldU(it.str)] = it.x;
+      const xConcept =
+        hx["CONCEPTO|BENEF./ORDENANTE"] != null ? hx["CONCEPTO|BENEF./ORDENANTE"] : 200;
+      const body = lines.filter((l) => l.y < head.y);
+      const dated = body.filter((l) => l.items.length && DMY.test(l.items[0].str.trim()));
+      const blocks = dated.map((l) => ({ line: l, above: [], below: [] }));
+      for (const l of body) {
+        if (dated.includes(l)) continue;
+        // Only text under CONCEPTO is a description; anything else on the
+        // page (its number, a footer) belongs to no movement.
+        if (!l.items.every((i) => i.x >= xConcept - 3 && !EUR_TOKEN.test(i.str.trim()))) continue;
+        let best = null;
+        for (const b of blocks)
+          if (!best || Math.abs(b.line.y - l.y) < Math.abs(best.line.y - l.y)) best = b;
+        if (!best) continue;
+        (l.y > best.line.y ? best.above : best.below).push(l);
+      }
+      for (const b of blocks) {
+        const items = b.line.items;
+        const money = items.filter((i) => EUR_TOKEN.test(i.str.trim()));
+        const amountCents = money[0] ? eurCents(money[0].str) : null;
+        const balanceCents = money[1] ? eurCents(money[1].str) : null;
+        if (amountCents == null) {
+          skipped++;
+          continue;
+        }
+        const dates = items.filter((i) => DMY.test(i.str.trim()));
+        const code = items.find(
+          (i) => i.x >= xConcept - 50 && i.x < xConcept - 3 && /^\d{3,6}$/.test(i.str.trim()),
+        );
+        const middle = items
+          .filter((i) => i.x >= xConcept - 3 && !EUR_TOKEN.test(i.str.trim()))
+          .map((i) => i.str.trim())
+          .join(" ");
+        const text = [
+          ...b.above.sort((a, c) => c.y - a.y).map(textOf),
+          middle,
+          ...b.below.sort((a, c) => c.y - a.y).map(textOf),
+        ]
+          .map((t) => t.replace(/\s+/g, " ").trim())
+          .filter(Boolean);
+        const pan = text.findIndex((t) => PAN_LINE.test(t));
+        let merchantText = "";
+        let card = null;
+        let operation = text.join(" ");
+        if (pan >= 0) {
+          const m = text[pan].match(PAN_LINE);
+          /* The card is the line's FIRST token. Its last four digits, not the
+             line's: a cash withdrawal's line ends with the ATM's own id
+             («5529310011918368 01823090 999»), and the line's last digits
+             named a card that does not exist. */
+          card = "…" + text[pan].split(/\s+/)[0].replace(/\D/g, "").slice(-4);
+          merchantText = [m[1]]
+            .concat(text.slice(pan + 1))
+            .join(" ")
+            .trim();
+          operation = text.slice(0, pan).join(" ");
+        } else if (text.length > 1) {
+          // A transfer or a direct debit: the first line is what kind of
+          // movement it is, the rest is who or what — the part a rule keys on.
+          merchantText = text.slice(1).join(" ");
+          operation = text[0];
+        }
+        const row = {
+          accountingDate: toIsoDate(dates[0] ? dates[0].str.trim() : ""),
+          valueDate: toIsoDate(dates[1] ? dates[1].str.trim() : "") || null,
+          concept: text.join(" "),
+          // Same shape as the statement reader's rows: who it was lives in
+          // `concept` and `merchantText`, which is where movWho looks.
+          counterparty: "",
+          merchantText,
+          observations: operation,
+          opCode: code ? code.str.trim() : "",
+          reference: "",
+          amountCents,
+          balanceCents,
+          currency: "EUR",
+        };
+        if (card) row.card = card;
+        if (!row.valueDate) row.valueDate = row.accountingDate;
+        rows.push(row);
+      }
+    }
+    if (!rows.length)
+      throw new Error(
+        "No he encontrado ningún movimiento con fecha en el PDF. ¿Es un extracto de BBVA?",
+      );
+    // Newest first as printed; a ledger reads oldest first, and reversing
+    // keeps the bank's own order within a day, which the balances depend on.
+    if (rows.length > 1 && rows[0].accountingDate > rows[rows.length - 1].accountingDate)
+      rows.reverse();
+    return { rows, skipped, layout: "movimientos" };
+  }
+
   async function parseBbvaPdf(arrayBuffer, pdfjs) {
     /* ONE read. pdf.js may hand the buffer to its worker and leave this side
        of it detached, so a second `getDocument` on the same bytes is not a
@@ -369,6 +509,7 @@
     const lines = linesOf(itemPages);
     if (lines.some((page) => page.some((l) => CARD_TITLE.test(l))))
       return parseCardListing(itemPages);
+    if (isMovimientosListing(itemPages)) return parseMovimientosListing(itemPages);
     const groups = groupLines(lines);
     if (!groups.length)
       throw new Error(
@@ -392,5 +533,13 @@
     return { rows, skipped };
   }
 
-  return { parseBbvaPdf, pdfLines, pdfItemLines, groupLines, parseRowGroup, parseCardListing };
+  return {
+    parseBbvaPdf,
+    pdfLines,
+    pdfItemLines,
+    groupLines,
+    parseRowGroup,
+    parseCardListing,
+    parseMovimientosListing,
+  };
 });
