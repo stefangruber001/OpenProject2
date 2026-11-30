@@ -4902,3 +4902,12 @@ verde. Sin migraciones de base de datos en el tramo `b89a63e..869c041`.
 producción el 30/11 por orden expresa del operador («If is ok, release that
 last adjustment»), con CI, navegador 953/953 y el recorrido en verde. Deploy
 con `release`: smoke, promoción y verify en verde.
+
+## S178 · Duplicados de otro formato, y traspasos falsos
+
+- **Extracto:** si la cuenta ya tiene el mismo dinero (misma fecha e importe)
+  escrito de otra forma, la previa lo dice en rojo y no deja importar.
+- **Facturas:** «Factura 07/2026» = «07/2026»; y una factura escrita a mano
+  con el mismo proveedor, fecha y base se reconoce como ya registrada.
+- **Traspasos:** las compras con tarjeta ya no se proponen como traspaso, y
+  «seguro» exige el importe exacto.

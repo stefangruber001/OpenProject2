@@ -12950,12 +12950,12 @@
             (
               u,
             ) => `<div class="it"><span class="pill y"><span>Fila</span> <b>${esc(String(u.row))}</b></span>
-              <span style="flex:1;margin-left:8px" translate="no">${esc(u.number)}</span>
+              <span style="flex:1;margin-left:8px" translate="no">${esc(u.number)}${u.priorNumber ? " = «" + esc(u.priorNumber) + "»" : ""}</span>
               <span style="font-size:12px;color:var(--muted)">${esc(u.differs)}</span></div>`,
           )
           .join("");
         const differBlock = differRows
-          ? `<div class="field full"><label>Registradas con otro importe: no se cambian</label>${differRows}</div>`
+          ? `<div class="field full"><label>Ya registradas con otros datos: no se cambian</label>${differRows}</div>`
           : "";
         const errRows = errs
           .map(
@@ -14286,7 +14286,10 @@
         const trAll = $("#rcTransfersAll");
         if (trAll)
           trAll.onclick = () => {
-            const safe = transfers.filter((t) => !t.ambiguous);
+            // The same rule as the count on the button, or it marks more than it said.
+            const safe = transfers.filter(
+              (t) => !t.ambiguous && (t.reasons || []).includes("oppositeAmount"),
+            );
             mutate(() => {
               safe.forEach((t) =>
                 erp.markInternalTransfer(t.outMovementId, t.inMovementId, "backoffice"),
@@ -14662,7 +14665,11 @@
           const acc = erp.state.bankAccounts.find((a) => a.id === m.accountId);
           return `<span class="k">${esc((acc && acc.name) || "")}</span> <span class="sub">${fmtD(m.accountingDate)} · ${esc(m.concept || m.merchantText || "")}</span>`;
         };
-        const sure = transfers.filter((t) => !t.ambiguous).length;
+        /* «Safe» to mark in bulk means unambiguous AND to the cent: a pair
+           whose amounts merely come close is a question for a person. */
+        const sure = transfers.filter(
+          (t) => !t.ambiguous && (t.reasons || []).includes("oppositeAmount"),
+        ).length;
         const rows = transfers
           .map((t, i) => {
             const why = (t.reasons || [])
@@ -22726,6 +22733,9 @@
           isCard && parsed.card.verified
             ? `<div style="padding:0 12px 10px"><span class="pill g"><span>Completo: los movimientos suman exactamente el total del listado</span> <b>${eur(parsed.card.totalCents)}</b></span></div>`
             : "";
+        /* Built before the template, words in complete literals and the
+           number in its own element, like the blocks above. */
+        const strangers = `<div style="padding:0 12px 10px"><span class="pill r"><span>Ya hay</span> <b>${pv.unrecognisedExisting || 0}</b> <span>movimientos de esta cuenta en estas fechas que el fichero no reconoce como suyos: importarlo los duplicaría.</span> <span>Suele pasar cuando se cargaron desde otro fichero (Excel o PDF). Bórralos con «Deshacer importación» y vuelve a importar.</span></span></div>`;
         const repayBlock = repaying
           ? `<div style="padding:0 12px 10px"><span class="pill b"><b>${repaying}</b> <span>cobros del recibo mensual de la tarjeta se archivan como traspaso interno, no como ingreso</span></span></div>`
           : "";
@@ -22743,7 +22753,8 @@
                : ""
            }
           </div>
-          ${pv.overlapsExistingPeriod ? '<div style="padding:0 12px 10px"><span class="pill y">El periodo se solapa con movimientos ya importados; los repetidos no se volverán a crear.</span></div>' : ""}
+          ${pv.overlapsExistingPeriod && !pv.unrecognisedExisting ? '<div style="padding:0 12px 10px"><span class="pill y">El periodo se solapa con movimientos ya importados; los repetidos no se volverán a crear.</span></div>' : ""}
+          ${pv.unrecognisedExisting ? strangers : ""}
           ${pv.closedRows ? '<div style="padding:0 12px 10px"><span class="pill r">Hay movimientos dentro de un periodo cerrado. Reábrelo en la pestaña Conciliación, en «Periodos cerrados», y vuelve a importar.</span></div>' : ""}
           ${
             /* The file's own arithmetic, before a single row is written. A statement
@@ -22762,7 +22773,7 @@
           ${cardChecked}${repayBlock}
           <div style="display:flex;gap:8px;padding:0 12px 12px">
            <span style="flex:1"></span>
-           <button class="btn primary" id="stGo"${pv.fresh.length && !pv.closedRows && !(pv.statement && !pv.statement.closes) ? "" : " disabled"}>Importar</button>
+           <button class="btn primary" id="stGo"${pv.fresh.length && !pv.closedRows && !pv.unrecognisedExisting && !(pv.statement && !pv.statement.closes) ? "" : " disabled"}>Importar</button>
           </div></div>`;
         $("#stGo").onclick = () =>
           mutate(() => {

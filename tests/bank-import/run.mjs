@@ -573,6 +573,55 @@ assert(
   `${e11.unreconciledMovements(null, null, bank11.id).length} / ${e11.unreconciledMovements(null, null, card11.id).length}`,
 );
 
+// S178 · MOVEMENTS ALREADY HERE THAT THE FILE DOES NOT RECOGNISE.
+// Production held 74 movements of 01/10–22/10 loaded from another export; the
+// full PDF previewed «294 nuevos, 0 ya importados» with a note promising the
+// repeats would not be created. They would have been — every one of them.
+{
+  const e12 = new ERP("2026-11-30");
+  const acc = e12.addBankAccount({ name: "BBVA" }, "t");
+  const rows = [1, 2, 3, 4].map((n) => ({
+    accountingDate: `2026-10-0${n}`,
+    concept: `PAGO ${n}`,
+    amountCents: -100 * n,
+    balanceCents: 10000 - (100 * n * (n + 1)) / 2,
+  }));
+  const fromExcel = rows.slice(0, 2).map((r) => ({ ...r, concept: r.concept + " | EXCEL" }));
+  e12.importMovements(acc.id, fromExcel, "t");
+  const pv = e12.previewImport(acc.id, rows);
+  assert(
+    pv.duplicates.length === 0 && pv.fresh.length === 4 && pv.unrecognisedExisting === 2,
+    "S178: two movements already here in the file's dates, written differently — counted as unrecognised, not as fresh room",
+    JSON.stringify({
+      dup: pv.duplicates.length,
+      fresh: pv.fresh.length,
+      un: pv.unrecognisedExisting,
+    }),
+  );
+  const same = e12.previewImport(acc.id, fromExcel.concat(rows.slice(2)));
+  assert(
+    same.duplicates.length === 2 && same.unrecognisedExisting === 0,
+    "S178: the same export again — its repeats are recognised and nothing is unaccounted for",
+    JSON.stringify({ dup: same.duplicates.length, un: same.unrecognisedExisting }),
+  );
+  const other = new ERP("2026-11-30");
+  const acc2 = other.addBankAccount({ name: "BBVA" }, "t");
+  other.importMovements(
+    acc2.id,
+    [{ accountingDate: "2026-10-02", concept: "A MANO", amountCents: -777 }],
+    "t",
+  );
+  assert(
+    other.previewImport(acc2.id, rows).unrecognisedExisting === 0,
+    "S178: a different movement of the same days (entered by hand) does not block the statement",
+  );
+  const later = e12.previewImport(acc.id, rows.slice(2));
+  assert(
+    later.unrecognisedExisting === 0 && later.fresh.length === 2,
+    "S178: a later statement that does not reach the existing dates is no overlap at all",
+  );
+}
+
 const failed = checks.filter((c) => !c.pass);
 for (const c of failed) console.log(`✗ ${c.name} → ${c.detail}`);
 console.log(`${checks.length - failed.length}/${checks.length} bank-import checks passed`);

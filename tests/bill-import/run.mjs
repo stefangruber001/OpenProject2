@@ -497,6 +497,88 @@ const errOf = (p, r) => (p.errors.find((e) => e.row === r.row) || {}).msg || "";
   );
 }
 
+/* ---------- 6b · la misma factura escrita a mano con otro número ----------
+   Producción tenía tres facturas registradas a mano: «Factura 07/2026»,
+   «Fac 7 contrato 24796» (sin la retención: 907,50 €) y una de Deyban con una
+   línea de letra pequeña por número. La hoja traía «07/2026» y «7», y la carga
+   iba a registrarlas otra vez: «Ya estaban registradas 0». */
+{
+  const erp = freshErp();
+  const sup = (t) => erp.state.parties.find((p) => p.taxId === t);
+  erp.registerBill(
+    {
+      supplierId: sup(BIG).id,
+      number: "Factura 07/2026",
+      date: "2026-09-30",
+      baseCents: 210000,
+      vatBp: 2100,
+      allocations: [],
+    },
+    "t",
+  );
+  erp.registerBill(
+    {
+      supplierId: sup(ALQ).id,
+      number: "Fac 7 contrato 24796",
+      date: "2026-10-01",
+      baseCents: 75000,
+      vatBp: 2100,
+      irpfBp: 0,
+      allocations: [],
+    },
+    "t",
+  );
+  erp.registerBill(
+    {
+      supplierId: sup(BIG).id,
+      number: "ZCO25941509",
+      date: "2026-11-20",
+      baseCents: 664,
+      vatBp: 2100,
+      allocations: [],
+    },
+    "t",
+  );
+  const r = {
+    prefix: row({ number: "07/2026", date: "30/09/2026", base: "2.100,00", total: "2.541,00" }),
+    rent: row({
+      supplierTaxId: ALQ,
+      number: "7",
+      date: "01/10/2026",
+      base: "750,00",
+      total: "765,00",
+    }),
+    twin: row({ number: "ZCO25941510", date: "20/11/2026", base: "6,64", total: "8,03" }),
+    other: row({
+      supplierTaxId: ALQ,
+      number: "8",
+      date: "01/11/2026",
+      base: "750,00",
+      total: "765,00",
+    }),
+  };
+  const p = plan(erp, Object.values(r));
+  const un = (x) => p.unchanged.find((u) => u.row === x.row);
+  const made = (x) => p.creates.some((c) => c.row === x.row);
+  is(
+    un(r.prefix) && !made(r.prefix),
+    "«07/2026» es la «Factura 07/2026» del libro: la palabra delante no es parte del número",
+    JSON.stringify(p.unchanged),
+  );
+  is(
+    un(r.rent) &&
+      un(r.rent).priorNumber === "Fac 7 contrato 24796" &&
+      /otro número/.test(un(r.rent).differs),
+    "«7» es la «Fac 7 contrato 24796» del libro: mismo proveedor, fecha y base — y la previa dice con qué número está",
+    JSON.stringify(un(r.rent)),
+  );
+  is(
+    made(r.twin),
+    "dos tiques de BigMat del mismo día y la misma base son dos tiques: un número impreso no se toma por escrito a mano",
+  );
+  is(made(r.other), "y el alquiler del mes siguiente, con su número y su fecha, entra");
+}
+
 /* ---------- 7 · un abono cargado así SE CONCILIA ---------- */
 {
   const erp = freshErp();

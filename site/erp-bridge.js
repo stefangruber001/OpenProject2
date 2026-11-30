@@ -873,10 +873,18 @@
                  is already matched to an invoice invites marking it as a
                  transfer instead, which would void a real payment to explain a
                  coincidence of amounts. */
+              /* And never a movement made WITH A CARD. A purchase or a shop's
+                 refund is money between the company and a shop, not between
+                 two of its own accounts; the one card movement that is a
+                 transfer — the monthly settlement — has its own door
+                 (markCardSettlement). The client's first quarter offered a
+                 4,80 € café on one card against a 4,40 € refund on the bank
+                 as a «safe» transfer. */
               return (
                 !m.excludedFromPL &&
                 !m.matched &&
                 !m.unbacked &&
+                !m.card &&
                 m.status === "unallocated" &&
                 (!from || m.accountingDate >= from) &&
                 (!to || m.accountingDate <= to)

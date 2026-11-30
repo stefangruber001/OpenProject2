@@ -108,6 +108,14 @@
       .toUpperCase()
       .replace(/[^0-9A-Z]/g, "");
   }
+  /* The number as a person types it into a register: «Factura 07/2026»,
+     «Fra. 07/2026», «Nº 7». The word in front is not part of the number; the
+     client's book held «Factura 07/2026» and the sheet «07/2026», and the
+     importer read them as two invoices. Only a word directly in front of a
+     digit is dropped, so a series such as «VAL…» or «ZCO…» is untouched. */
+  function bare(k) {
+    return k.replace(/^(FACTURA|FACT|FRA|FAC|NUM|NO|N)(?=\d)/, "");
+  }
 
   /**
    * Qué dice la columna «Tipo». El orden importa: «Factura rectificativa
@@ -467,11 +475,11 @@
          cualquier cruce) y el MISMO AÑO: un autónomo que numera «7» cada año
          emite dos facturas nº 7 distintas en dos años, y saltarse la segunda
          la perdería en silencio. */
-      var keys2 = [squash(number), squash(ref)].filter(Boolean);
+      var keys2 = [squash(number), squash(ref)].filter(Boolean).map(bare);
       var year = date.slice(0, 4);
       var sameDoc = function (supplierId, n, rf, d) {
         if (supplierId !== sup.id || String(d || "").slice(0, 4) !== year) return false;
-        var theirs = [squash(n), squash(rf)].filter(Boolean);
+        var theirs = [squash(n), squash(rf)].filter(Boolean).map(bare);
         return keys2.some(function (k) {
           return theirs.indexOf(k) !== -1;
         });
@@ -480,6 +488,30 @@
         return sameDoc(b.supplierId, b.number, b.supplierDocRef, b.date);
       })[0];
       var sign = credit ? -1 : 1;
+      /* THE SAME INVOICE UNDER ANOTHER NUMBER. A bill typed in by hand can
+         carry anything in its number — «Fac 7 contrato 24796», or a line of
+         the document's small print the reader took for one — and no
+         comparison of numbers finds it. The same supplier, the same date and
+         the same base is the same document: Luengo's rent, already in the
+         book at 907,50 € (entered without the withholding), would otherwise
+         have been loaded a second time at 765,00 €. Only against the BOOK,
+         never between rows of the sheet: two equal tickets bought the same
+         day are two tickets, and they arrive together. And only when the
+         number in the book was TYPED — it carries a word («Fac», «contrato»,
+         «Factura», a phrase the reader picked up) — never a printed series
+         like «ZCO25941509» or «00002-2026/A2106/…»: two BigMat tickets of
+         the same day and the same base are two tickets. */
+      var typed = /(^|[^A-Z0-9])[A-Z]{3,}([^A-Z0-9]|$)/i;
+      var lookalike = prior
+        ? null
+        : bills.filter(function (b) {
+            return (
+              b.supplierId === sup.id &&
+              b.date === date &&
+              typed.test(String(b.number || "")) &&
+              Math.abs(b.baseCents - sign * Math.abs(baseC)) <= 1
+            );
+          })[0];
       /* EL TOTAL DEL DOCUMENTO MANDA AL CÉNTIMO.
          El tipo dice qué impuesto es; la cifra del impuesto la dice la
          factura. Quien la emite redondea por línea, y base × tipo redondeado
@@ -502,6 +534,17 @@
           supplier: sup.name,
           billId: prior.id,
           differs: differs,
+        });
+        return;
+      }
+      if (lookalike) {
+        plan.unchanged.push({
+          row: r.row,
+          number: number,
+          supplier: sup.name,
+          billId: lookalike.id,
+          differs: "registrada con otro número, misma fecha y base",
+          priorNumber: lookalike.number,
         });
         return;
       }

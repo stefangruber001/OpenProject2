@@ -6819,6 +6819,24 @@ window.CANEI_DICT = {
       "Obras que empezaron antes: la factura ya emitida se registra aquí para que la obra tenga su historial completo. No se vuelve a emitir ni se reimprime.",
       "Jobs that started earlier: an invoice already issued is recorded here so the job has its full history. It is neither reissued nor reprinted.",
     ],
+    // S178 · los duplicados que no se reconocían: extractos y facturas.
+    [
+      "Ya registradas con otros datos: no se cambian",
+      "Already registered with other details: not changed",
+    ],
+    [
+      "registrada con otro número, misma fecha y base",
+      "registered under another number, same date and base",
+    ],
+    ["Ya hay", "There are already"],
+    [
+      "movimientos de esta cuenta en estas fechas que el fichero no reconoce como suyos: importarlo los duplicaría.",
+      "movements on this account in these dates that the file does not recognise as its own: importing it would duplicate them.",
+    ],
+    [
+      "Suele pasar cuando se cargaron desde otro fichero (Excel o PDF). Bórralos con «Deshacer importación» y vuelve a importar.",
+      "It usually happens when they were loaded from another file (Excel or PDF). Delete them with «Deshacer importación» and import again.",
+    ],
     // S177 · varios documentos para un movimiento, y los abonos de proveedor.
     ["Marcados", "Ticked"],
     ["· suman", "· add up to"],

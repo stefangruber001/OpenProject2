@@ -5338,6 +5338,15 @@ window.CANEI_DICT.ca = {
     "El document original no es toca: aquí només s'anota el que ja es va emetre, amb el seu número i la seva data.",
   "Obras que empezaron antes: la factura ya emitida se registra aquí para que la obra tenga su historial completo. No se vuelve a emitir ni se reimprime.":
     "Obres que van començar abans: la factura ja emesa es registra aquí perquè l'obra tingui el seu historial complet. No es torna a emetre ni es reimprimeix.",
+  // S178 · los duplicados que no se reconocían: extractos y facturas.
+  "Ya registradas con otros datos: no se cambian": "Ja registrades amb altres dades: no es canvien",
+  "registrada con otro número, misma fecha y base":
+    "registrada amb un altre número, mateixa data i base",
+  "Ya hay": "Ja hi ha",
+  "movimientos de esta cuenta en estas fechas que el fichero no reconoce como suyos: importarlo los duplicaría.":
+    "moviments d'aquest compte en aquestes dates que el fitxer no reconeix com a seus: importar-lo els duplicaria.",
+  "Suele pasar cuando se cargaron desde otro fichero (Excel o PDF). Bórralos con «Deshacer importación» y vuelve a importar.":
+    "Sol passar quan es van carregar des d'un altre fitxer (Excel o PDF). Esborra'ls amb «Deshacer importación» i torna a importar.",
   // S177 · varios documentos para un movimiento, y los abonos de proveedor.
   Marcados: "Marcats",
   "· suman": "· sumen",

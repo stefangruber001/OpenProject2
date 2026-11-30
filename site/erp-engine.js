@@ -10148,17 +10148,44 @@
         .map((r) => r.accountingDate)
         .filter(Boolean)
         .sort();
-      const overlaps = existing.some(
+      const inRange = existing.filter(
         (m) =>
           dates.length &&
           m.accountingDate >= dates[0] &&
           m.accountingDate <= dates[dates.length - 1],
       );
+      const overlaps = inRange.length > 0;
+      /* MOVEMENTS ALREADY HERE THAT THE FILE DOES NOT ACCOUNT FOR. Every
+         movement already on this account inside the statement's dates should
+         be one of the file's rows — the bank exports a date range whole. When
+         some are not, the likeliest reason is that they came in from another
+         export of the same days (the Excel one, or a PDF read by an older
+         reader) whose descriptions are written differently, and importing
+         would load the same money twice. The client's production account did
+         exactly that: 74 movements already there, «0 ya importados», and a
+         note that promised the repeats would not be created.
+         Counted as: an existing movement on the SAME DATE with the SAME AMOUNT
+         as a row the preview calls new — the same money, written another way.
+         Not merely «existing in range»: an account can hold other movements
+         of those days (entered by hand, or a demo), and those are no reason
+         to refuse a statement. Count-aware, like the duplicates. */
+      const money = (r) => r.accountingDate + "|" + cents(r.amountCents);
+      const freshMoney = new Map();
+      for (const r of fresh) freshMoney.set(money(r), (freshMoney.get(money(r)) || 0) + 1);
+      let unrecognisedExisting = 0;
+      for (const m of inRange) {
+        const n = freshMoney.get(money(m)) || 0;
+        if (n > 0) {
+          unrecognisedExisting++;
+          freshMoney.set(money(m), n - 1);
+        }
+      }
       return {
         fresh,
         duplicates,
         closedRows,
         overlapsExistingPeriod: overlaps,
+        unrecognisedExisting,
         from: dates[0] || null,
         to: dates[dates.length - 1] || null,
         /* Computed over ALL rows, never over `fresh`: the running balance is a

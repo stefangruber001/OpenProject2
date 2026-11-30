@@ -8606,6 +8606,42 @@ async function testBankAndCash(browser, base) {
     if (pdfFinal === 16) ok("1B·PDF: and nothing was imported twice");
     else bad("1B·PDF: no duplicate import", String(pdfFinal));
 
+    /* S178 · THE SAME DAYS FROM ANOTHER FILE. The client's account held 74
+       movements loaded from another export, and the full PDF previewed «294
+       nuevos, 0 ya importados» under a note promising repeats would not be
+       created. Simulated by rewording what is already here, as a different
+       export would have written it: the preview must say so in red and keep
+       «Importar» shut. */
+    const saved = await pg.evaluate((id) => {
+      const mine = erp.state.movements.filter((m) => m.accountId === id).slice(0, 3);
+      const was = mine.map((m) => [m.id, m.concept]);
+      mine.forEach((m) => (m.concept = m.concept + " | OTRO FORMATO"));
+      return was;
+    }, pdfAcc);
+    await pg.setInputFiles("#bkFile", "tests/fixtures/bbva-extracto.pdf");
+    await pg.waitForTimeout(1500);
+    const strangers = await pg.evaluate(() => {
+      const go = document.getElementById("stGo");
+      const card = go && go.closest(".card");
+      const t = card ? card.textContent.replace(/\s+/g, " ") : "";
+      return {
+        disabled: go ? go.disabled : null,
+        red: /Ya hay 3 movimientos de esta cuenta en estas fechas que el fichero no reconoce/.test(
+          t,
+        ),
+        promise: /los repetidos no se volverán a crear/.test(t),
+      };
+    });
+    if (strangers.disabled && strangers.red && !strangers.promise)
+      ok(
+        "1B·PDF: movements of the same days from another file — said in red, «Importar» shut, no false promise",
+      );
+    else bad("1B·PDF: unrecognised existing movements", JSON.stringify(strangers));
+    await pg.evaluate((was) => {
+      closeDrawer();
+      for (const [id, c] of was) erp.state.movements.find((m) => m.id === id).concept = c;
+    }, saved);
+
     // ── 1B·TARJETA: BBVA's card listing as a PDF — the shape the client's two
     //    real card statements arrive in, which the statement reader refused
     //    outright («ningún movimiento con fecha»). Through the real file input.
@@ -13250,6 +13286,38 @@ async function testAdmin(browser, base) {
        they could not see. Marking the wrong pair moves two movements out of
        the queue AND out of the profit figures, and the mistake is invisible
        afterwards because the amounts still net to zero. */
+    /* S178 · A CARD PURCHASE IS NEVER A TRANSFER LEG. The client's quarter
+       offered a 4,80 € café on one card against a 4,40 € shop refund on the
+       bank as a «safe» transfer. */
+    const cafe = await pg.evaluate(() => {
+      const accs = erp.activeBankAccounts().filter((a) => a.kind !== "card");
+      const [a, b] = accs;
+      const d = periodRange().from;
+      const out = erp.importMovements(
+        a.id,
+        [{ accountingDate: d, concept: "CAFE E2E", amountCents: -480, card: "…5347" }],
+        "e2e",
+      )[0];
+      const back = erp.importMovements(
+        b.id,
+        [{ accountingDate: d, concept: "DEVOLUCION TIENDA E2E", amountCents: 440, card: "…8442" }],
+        "e2e",
+      )[0];
+      const found = ErpBridge.reconciliation.internalTransfers(
+        erp,
+        periodRange().from,
+        periodRange().to,
+      );
+      const offered = found.some((t) =>
+        [t.outMovementId, t.inMovementId].some((id) => id === out.id || id === back.id),
+      );
+      erp.state.movements = erp.state.movements.filter((m) => m.id !== out.id && m.id !== back.id);
+      return { offered, accounts: accs.length };
+    });
+    if (cafe.accounts >= 2 && !cafe.offered)
+      ok("conciliación: a card purchase and a shop's refund are never proposed as a transfer");
+    else bad("conciliación: card movements as transfer legs", JSON.stringify(cafe));
+
     const pairShape = await pg.evaluate(() => {
       const cards = [...document.querySelectorAll("[data-tpair]")].map((b) =>
         b.closest(".sugg").textContent.replace(/\s+/g, " "),

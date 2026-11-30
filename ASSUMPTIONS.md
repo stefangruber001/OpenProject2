@@ -12875,3 +12875,39 @@ con signo (S171, prueba 7).
 Siete comprobaciones en la carga de facturas (59/59) y seis en el navegador,
 por la puerta real: la devolución, el vale que no se concilia solo, la barra
 que espera hasta que la selección cuadra, y los tres documentos a cero.
+
+## S178 · Los duplicados que no se reconocían, y un traspaso que no lo era
+
+La carga en producción del T4 enseñó tres huecos, los tres por el mismo lado:
+algo ya estaba en el libro escrito de otra forma, y la aplicación no lo veía.
+
+- **El extracto.** La cuenta tenía 74 movimientos del 01/10 al 22/10 cargados
+  desde otro fichero; el PDF completo dijo «294 nuevos, 0 ya importados» y una
+  nota en amarillo prometía que «los repetidos no se volverán a crear». Se
+  habrían creado los 74. **Decisión:** `previewImport` cuenta
+  `unrecognisedExisting`: movimientos ya en la cuenta, en las fechas del
+  extracto, con la **misma fecha y el mismo importe** que una fila que la
+  previa llama nueva — el mismo dinero escrito de otra manera. Si hay alguno,
+  la previa lo dice en rojo, explica la salida («Deshacer importación») y
+  «Importar» no se activa. No basta «hay movimientos en esas fechas»: una
+  cuenta puede tener otros (a mano, o la empresa de demostración), y la
+  primera versión bloqueaba una importación legítima de la batería.
+- **Las facturas.** Producción tenía «Factura 07/2026», «Fac 7 contrato 24796»
+  (907,50 €, sin la retención) y una de Deyban con una línea de letra pequeña
+  por número; la hoja traía «07/2026», «7» y «26-004434» y la carga iba a
+  registrarlas otra vez. **Decisión:** los números se comparan sin la palabra
+  de delante («Factura», «Fra», «Fac», «Nº»…) cuando va pegada a un dígito; y
+  una factura del libro **escrita a mano** (su número lleva una palabra) del
+  mismo proveedor, misma fecha y misma base es la misma factura: no se
+  importa, y la previa dice con qué número está. Un número impreso («ZCO…»,
+  «00002-…») nunca: dos tiques de BigMat del mismo día y la misma base son
+  dos tiques. La de Deyban (base distinta, número basura) no la caza nada; se
+  anuló a mano.
+- **El traspaso.** La pantalla ofrecía un café de 4,80 € en una tarjeta contra
+  la devolución de 4,40 € de una tienda en la cuenta como «traspaso seguro».
+  **Decisión:** un movimiento hecho con tarjeta (`card`) nunca es una pata de
+  un traspaso — el único que lo es, la liquidación mensual, tiene su propia
+  puerta —, y «seguro» exige importe exacto, en el recuento del botón y en lo
+  que marca.
+
+Banco 76/76 (+4), facturas 63/63 (+4), y tres comprobaciones en el navegador (955/955).
