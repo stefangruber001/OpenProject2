@@ -4887,3 +4887,13 @@ para la gestoría, PDF de tarjetas y del extracto «Movimientos», Safari) pasa 
 `:main` por orden expresa del operador tras probarlo en dev («works. Please
 release it.»). Deploy con `release`: imágenes, smoke, promoción y verify en
 verde. Sin migraciones de base de datos en el tramo `b89a63e..869c041`.
+
+## S176–S177 · Abonos y vales en la conciliación; las respuestas de Diorka
+
+- **Abonos y vales del proveedor son candidatos.** Una devolución encuentra su
+  abono (y se propone); un cargo que es «factura menos vale» se explica
+  marcando los dos documentos: «Conciliar los marcados» exige que sumen el
+  movimiento al céntimo.
+- **Hoja de facturas v2: 102 filas.** La factura de IVA mixto de Obramat
+  (036-0010-554647) entra como dos líneas, una por tipo. Guía de conciliación
+  actualizada con las respuestas de Diorka (anticipo de BigMat, alquiler).

@@ -5338,6 +5338,15 @@ window.CANEI_DICT.ca = {
     "El document original no es toca: aquí només s'anota el que ja es va emetre, amb el seu número i la seva data.",
   "Obras que empezaron antes: la factura ya emitida se registra aquí para que la obra tenga su historial completo. No se vuelve a emitir ni se reimprime.":
     "Obres que van començar abans: la factura ja emesa es registra aquí perquè l'obra tingui el seu historial complet. No es torna a emetre ni es reimprimeix.",
+  // S177 · varios documentos para un movimiento, y los abonos de proveedor.
+  Marcados: "Marcats",
+  "· suman": "· sumen",
+  "Conciliar los marcados": "Concilia els marcats",
+  "Los documentos marcados suman": "Els documents marcats sumen",
+  "y el movimiento es de": "i el moviment és de",
+  "Marcar para conciliar varios documentos juntos": "Marca per conciliar diversos documents junts",
+  "Marca dos o más documentos que sumen exactamente el movimiento":
+    "Marca dos o més documents que sumin exactament el moviment",
   // S173 · el listado de tarjeta de BBVA en PDF.
   "Este PDF es el listado de la tarjeta …": "Aquest PDF és el llistat de la targeta …",
   "cobros del recibo mensual de la tarjeta se archivan como traspaso interno, no como ingreso":
@@ -5408,6 +5417,10 @@ window.CANEI_DICT.ca = {
   "Este fichero no cambiaría nada.": "Aquest fitxer no canviaria res.",
 };
 window.CANEI_DICT.rxEs2Ca = [
+  [
+    new RegExp("^⚠ Los documentos marcados suman (.+) y el movimiento es de (.+)$"),
+    "⚠ Els documents marcats sumen $1 i el moviment és de $2",
+  ],
   [
     new RegExp(
       "^Este PDF es el listado de la tarjeta …(\\d+) \\((.*)\\)\\. Elige su cuenta de tarjeta; si no existe, créala en Configuración › Empresa\\.$",

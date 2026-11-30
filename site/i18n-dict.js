@@ -6819,6 +6819,20 @@ window.CANEI_DICT = {
       "Obras que empezaron antes: la factura ya emitida se registra aquí para que la obra tenga su historial completo. No se vuelve a emitir ni se reimprime.",
       "Jobs that started earlier: an invoice already issued is recorded here so the job has its full history. It is neither reissued nor reprinted.",
     ],
+    // S177 · varios documentos para un movimiento, y los abonos de proveedor.
+    ["Marcados", "Ticked"],
+    ["· suman", "· add up to"],
+    ["Conciliar los marcados", "Reconcile the ticked ones"],
+    ["Los documentos marcados suman", "The ticked documents add up to"],
+    ["y el movimiento es de", "and the movement is"],
+    [
+      "Marcar para conciliar varios documentos juntos",
+      "Tick to reconcile several documents together",
+    ],
+    [
+      "Marca dos o más documentos que sumen exactamente el movimiento",
+      "Tick two or more documents that add up exactly to the movement",
+    ],
     // S173 · el listado de tarjeta de BBVA en PDF.
     ["Este PDF es el listado de la tarjeta …", "This PDF is the statement of card …"],
     [
@@ -6916,6 +6930,10 @@ window.CANEI_DICT = {
     ["Este fichero no cambiaría nada.", "This file would change nothing."],
   ],
   rxEs2En: [
+    [
+      new RegExp("^⚠ Los documentos marcados suman (.+) y el movimiento es de (.+)$"),
+      "⚠ The ticked documents add up to $1 and the movement is $2",
+    ],
     [
       new RegExp(
         "^Este PDF es el listado de la tarjeta …(\\d+) \\((.*)\\)\\. Elige su cuenta de tarjeta; si no existe, créala en Configuración › Empresa\\.$",

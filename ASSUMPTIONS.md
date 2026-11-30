@@ -12824,3 +12824,54 @@ Chromium); con el arreglo pasa 6/6. Navegador completo 948/948 (eran 942).
 De paso: una cuenta creada no deja cambiar después ni su tipo ni su saldo
 inicial (`updateBankAccount` sólo admite nombre, IBAN y notas). Una cuenta sin
 movimientos se borra y se vuelve a crear; es lo que se le indica al operador.
+
+## S176 · Las respuestas de Diorka, y una factura con dos tipos de IVA
+
+Diorka contestó a lo que la revisión del extracto dejó abierto (30/11):
+
+- **Obramat, 178,00 € del 27/10 = factura 036-0010-554647**, pagada con
+  tarjeta ese día. Es la factura de **IVA mixto** de LEGAL_REVIEW §16: 98,35 €
+  al 21 % y 53,64 € al 10 %. Una factura de proveedor guarda hoy un solo tipo.
+  **Decisión: entra en la hoja como dos líneas, una por tipo**
+  («036-0010-554647/21», con la referencia real del proveedor, y
+  «036-0010-554647/10»), y el cargo se concilia con las dos juntas (la
+  propuesta de arriba en la pantalla, 65 %). El desglose por tipo que lee la
+  gestoría queda bien; el precio es un número con sufijo. Reversible: cuando
+  una factura admita varios tipos, se fusionan. Hoja: 102 facturas, 0 errores.
+- **BigMat, 72,25 € del 29/10 = 00002-2026/A2106/00021335 (92,06 €)**: los
+  otros 19,81 € salieron del **anticipo ZVA20199766**, que pagó además las
+  facturas de 15,29 € (16/10), 29,23 € y 42,51 € (26/10). Las cuatro suman
+  exactamente 106,84 €, el anticipo. Su pago no está en el extracto ni en las
+  tarjetas del 01/10 al 27/11: esas cantidades salen en «Sin movimiento» hasta
+  que aparezca su justificante, que es lo que la gestoría tiene que ver. El
+  cargo de 72,25 € se concilia como **pago parcial**.
+- **Alquiler**: la factura de Luengo («7», 750 + 157,50 − 142,50 = 765,00) es
+  la de octubre. La de noviembre no está; los 0,75 € de más que carga Amat no
+  salen en ningún documento: los tiene que aclarar Amat.
+
+## S177 · Los abonos de proveedor se concilian en pantalla, y varios documentos a la vez
+
+La simulación de la pantalla con los datos reales enseñó dos huecos que el
+motor ya cubría y la pantalla no:
+
+- **Una devolución no encontraba su abono.** El dinero que entra sólo se
+  comparaba con facturas emitidas, así que los +88,09 € que BigMat devolvió el
+  05/11 no tenían ni un candidato, con la rectificativa al lado.
+- **«Factura menos vale» no se podía explicar.** 57,38 € del 05/11 son una
+  factura de 157,38 € menos un vale de 100 €. Ni los vales ni los abonos eran
+  candidatos, y la pantalla casaba un documento cada vez.
+
+**Decisión.** `reconciliationCandidates` ofrece los abonos y vales del
+proveedor con saldo abierto en los dos sentidos: contra dinero que entra, con
+su importe en positivo y el signo aparte (`sign: −1`), de modo que el
+proponedor los encuentra y «Conciliar» escribe el signo del abono; contra
+dinero que sale, con su importe negativo y **sin «Conciliar» propio** — sólo
+se pueden marcar junto a una factura. Cada candidato lleva una casilla, y
+«Conciliar los marcados» acepta la selección **sólo si suma el movimiento al
+céntimo**: un pago parcial sigue siendo el «Conciliar» de un documento y su
+pregunta. El motor (`matchMovementSplit`) no cambia: ya sabía casar importes
+con signo (S171, prueba 7).
+
+Siete comprobaciones en la carga de facturas (59/59) y seis en el navegador,
+por la puerta real: la devolución, el vale que no se concilia solo, la barra
+que espera hasta que la selección cuadra, y los tres documentos a cero.

@@ -558,6 +558,92 @@ const errOf = (p, r) => (p.errors.find((e) => e.row === r.row) || {}).msg || "";
   );
 }
 
+/* ---------- 7b · los abonos SE OFRECEN en la pantalla de conciliar ----------
+   Hasta S177 el motor sabía conciliarlos (arriba) y la pantalla no los
+   ofrecía: el dinero que entra sólo se comparaba con facturas emitidas, y un
+   abono nunca era candidato. La devolución de BigMat del 05/11 (+88,09 €) y su
+   abono quedaban uno al lado del otro sin poder casarse. */
+{
+  const erp = freshErp();
+  const acc = erp.addBankAccount({ name: "BBVA", kind: "bank" }, "t");
+  B.applyFacturas(
+    erp,
+    plan(erp, [
+      row({ number: "00002-2026/A2181/2", base: "130,07", total: "157,38" }),
+      row({
+        number: "VAL 2",
+        supplierDocRef: "VAL2",
+        kind: "Vale",
+        base: "100",
+        vatRate: "0",
+        total: "100",
+      }),
+      row({ number: "00003-2026/A2181/11", base: "72,80", total: "88,09" }),
+    ]),
+    "t",
+  );
+  const bill = (num) => erp.state.bills.find((b) => b.number === num);
+  const [INV, VAL, CN] = ["00002-2026/A2181/2", "VAL 2", "00003-2026/A2181/11"].map(bill);
+  erp.importMovements(
+    acc.id,
+    [
+      { accountingDate: "2026-11-05", concept: "PLATAFORMA CONSTR", amountCents: -5738 },
+      { accountingDate: "2026-11-05", concept: "PLATAFORMA CONSTR", amountCents: 8809 },
+    ],
+    "t",
+  );
+  const [out, back] = erp.state.movements;
+  const cIn = erp.reconciliationCandidates(back.id);
+  const cn = cIn.find((c) => c.id === CN.id);
+  is(
+    cn && cn.credit && cn.sign === -1 && cn.outstandingCents === 8809 && cn.direction === "in",
+    "dinero que entra: el abono del proveedor es candidato, con su importe en positivo y el signo aparte",
+    JSON.stringify(cn),
+  );
+  is(
+    !cIn.some((c) => c.id === INV.id) && !cIn.some((c) => c.id === VAL.id && !c.credit),
+    "…y no se ofrecen las facturas recibidas, que no se cobran",
+  );
+  const F = require("../../site/erp-factory.cjs");
+  const sug = F.createReconciliation().suggest(erp.movementValue(back), cIn);
+  is(
+    sug[0] && sug[0].docIds.length === 1 && sug[0].docIds[0] === CN.id,
+    "y la propuesta de arriba es ese abono, al céntimo",
+    JSON.stringify(sug[0] && { ids: sug[0].docIds, c: sug[0].confidence }),
+  );
+  const cOut = erp.reconciliationCandidates(out.id);
+  const val = cOut.find((c) => c.id === VAL.id);
+  is(
+    val && val.credit && val.outstandingCents === -10000 && val.direction === "out",
+    "dinero que sale: el vale es candidato con su importe NEGATIVO, para marcarlo junto a la factura",
+    JSON.stringify(val),
+  );
+  /* Lo que escribe la pantalla: el importe abierto con su signo. */
+  const signed = (c) => (c.sign || 1) * c.outstandingCents;
+  const inv = cOut.find((c) => c.id === INV.id);
+  is(
+    signed(inv) + signed(val) === 5738,
+    "la factura y el vale marcados suman exactamente el cargo",
+  );
+  erp.matchMovementSplit(
+    out.id,
+    [inv, val].map((c) => ({ billId: c.id, amountCents: signed(c) })),
+    "t",
+  );
+  erp.matchMovementSplit(back.id, [{ billId: CN.id, amountCents: signed(cn) }], "t");
+  is(
+    [INV, VAL, CN].every((b) => erp.billOutstandingCents(b.id) === 0) &&
+      out.status === "matched" &&
+      back.status === "matched",
+    "los tres documentos quedan a cero y los dos movimientos conciliados",
+    JSON.stringify([INV, VAL, CN].map((b) => erp.billOutstandingCents(b.id))),
+  );
+  is(
+    !erp.reconciliationCandidates(back.id).some((c) => c.id === CN.id),
+    "y un abono ya devuelto deja de ofrecerse",
+  );
+}
+
 /* ---------- 8 · las fechas como llegan ---------- */
 {
   const p = plan(freshErp(), [

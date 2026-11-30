@@ -10905,10 +10905,39 @@
       const m = this.state.movements.find((x) => x.id === movId);
       if (!m) throw new Error("Movement not found");
       const out = [];
+      /* A SUPPLIER'S CREDIT NOTE IS A CANDIDATE TOO, on both sides. Money
+         back from a supplier — a shop refunding a return — is that credit
+         note being paid, and it used to find nothing at all: money in was
+         compared with issued invoices only, so the refund sat unexplained
+         beside the very document that explains it. And money out can be an
+         invoice LESS a voucher or credit note spent against it (157,38 € −
+         100,00 € charged as 57,38 €), which only the two documents together
+         explain. `credit` marks the row; on the money-in side its open amount
+         is shown positive — it is what the refund pays — and `sign` carries
+         the −1 the match has to write. On the money-out side it keeps its
+         negative open amount, so it can only be ticked together with an
+         invoice, never matched alone. The matcher's scorer looks only at
+         positive open amounts, so it proposes refunds and ignores the rest. */
+      const credit = (b, open, direction) => ({
+        id: b.id,
+        kind: "bill",
+        credit: true,
+        sign: direction === "in" ? -1 : 1,
+        amountCents: b.totalCents,
+        outstandingCents: direction === "in" ? -open : open,
+        direction,
+        date: b.date,
+        reference: b.number,
+        counterparty: this.party(b.supplierId).name,
+      });
       if (m.amountCents < 0) {
         for (const b of this.state.bills) {
           const open = this.billOutstandingCents(b.id);
-          if (open <= 0) continue;
+          if (open === 0) continue;
+          if (open < 0) {
+            out.push(credit(b, open, "out"));
+            continue;
+          }
           out.push({
             id: b.id,
             kind: "bill",
@@ -10921,6 +10950,10 @@
           });
         }
       } else {
+        for (const b of this.state.bills) {
+          const open = this.billOutstandingCents(b.id);
+          if (open < 0) out.push(credit(b, open, "in"));
+        }
         for (const i of this.state.invoices) {
           if (i.kind === "creditNote") continue;
           const open = this.invoiceOutstandingCents(i.id);

@@ -12759,8 +12759,12 @@
           })
           .join("");
         const errRows = errs
-          .map((e) => `<div class="it"><span class="pill r"><span>Fila</span> <b>${esc(String(e.row))}</b></span>
-            <span style="flex:1;margin-left:8px">${esc(e.msg)}</span></div>`)
+          .map(
+            (
+              e,
+            ) => `<div class="it"><span class="pill r"><span>Fila</span> <b>${esc(String(e.row))}</b></span>
+            <span style="flex:1;margin-left:8px">${esc(e.msg)}</span></div>`,
+          )
           .join("");
 
         /* Cada condicional se calcula AQUÍ, nunca empotrado en el marcado: un
@@ -12943,7 +12947,9 @@
           : "";
         const differRows = differs
           .map(
-            (u) => `<div class="it"><span class="pill y"><span>Fila</span> <b>${esc(String(u.row))}</b></span>
+            (
+              u,
+            ) => `<div class="it"><span class="pill y"><span>Fila</span> <b>${esc(String(u.row))}</b></span>
               <span style="flex:1;margin-left:8px" translate="no">${esc(u.number)}</span>
               <span style="font-size:12px;color:var(--muted)">${esc(u.differs)}</span></div>`,
           )
@@ -12953,7 +12959,9 @@
           : "";
         const errRows = errs
           .map(
-            (e) => `<div class="it"><span class="pill r"><span>Fila</span> <b>${esc(String(e.row))}</b></span>
+            (
+              e,
+            ) => `<div class="it"><span class="pill r"><span>Fila</span> <b>${esc(String(e.row))}</b></span>
               <span style="flex:1;margin-left:8px">${esc(e.msg)}</span></div>`,
           )
           .join("");
@@ -14841,9 +14849,13 @@
          itself after every action — a search typed to find one document should
          survive matching it. */
       let rcCandQ = "";
+      /* The documents ticked for ONE movement, so a search or a re-render
+         keeps them and opening another movement starts clean. */
+      let rcDocSel = { mov: null, ids: [] };
       function matchDrawer(movId) {
         const m = erp.state.movements.find((x) => x.id === movId);
         if (!m) return;
+        if (rcDocSel.mov !== movId) rcDocSel = { mov: movId, ids: [] };
         const R = reconApi();
         const suggestions = R ? R.suggest(erp, m.id) : [];
         const candidates = erp.reconciliationCandidates(m.id);
@@ -14873,6 +14885,29 @@
                  three earlier templates — and no amount of rewording fixes that;
                  moving the literal out of the conditional does. */
         const moreNote = `<div class="it" style="color:var(--muted)"><span>…y</span> <span>${hidden}</span> <span>más. Busca para acotar.</span></div>`;
+        /* SEVERAL DOCUMENTS, ONE MOVEMENT. A proposal can combine documents,
+           but only those the matcher thought of — and it never combines an
+           invoice with the voucher spent against it. Ticking them is how a
+           person says it. The signed sum must be the movement to the cent:
+           a part payment is the single «Conciliar» and its question, not this. */
+        // Hoisted out of the row template, for the source audit's sake.
+        const candKind = (c) => {
+          if (c.kind === "invoice") return "Emitida";
+          return c.credit ? "Abono recibido" : "Recibida";
+        };
+        const candPill = (c) => (c.credit ? "y" : c.direction === "in" ? "g" : "b");
+        const selDocs = rcDocSel.ids
+          .map((id) => candidates.find((c) => c.id === id))
+          .filter(Boolean);
+        const selSigned = (c) => (c.sign || 1) * c.outstandingCents;
+        const selSum = selDocs.reduce((a, c) => a + selSigned(c), 0);
+        const selFits =
+          selDocs.length > 1 && Math.abs(Math.abs(selSum) - Math.abs(m.amountCents)) <= 1;
+        const selBar = `<div class="it" style="border-top:1px solid var(--line)">
+              <span style="color:var(--muted)">Marcados</span> <b>${selDocs.length}</b>
+              <span style="color:var(--muted)">· suman</span> <b>${eur(Math.abs(selSum))}</b>
+              <span style="flex:1"></span>
+              <button class="btn sm${selFits ? " primary" : ""}" id="rcSelGo"${selFits ? "" : " disabled"} title="Marca dos o más documentos que sumen exactamente el movimiento">Conciliar los marcados</button></div>`;
         /* Built before the template, like `moreNote` above and for the same
                  reason: a conditional that opens a nested template literal is read by
                  the source audit as prose nobody translated. */
@@ -14945,16 +14980,18 @@
              shown
                .map(
                  (c) => `<div class="it">
-              <span class="pill ${c.direction === "in" ? "g" : "b"}">${c.kind === "invoice" ? "Emitida" : "Recibida"}</span>
+              ${closed ? "" : `<input type="checkbox" data-docsel="${c.id}"${rcDocSel.ids.includes(c.id) ? " checked" : ""} title="Marcar para conciliar varios documentos juntos">`}
+              <span class="pill ${candPill(c)}">${candKind(c)}</span>
               <span style="flex:1">${esc(c.reference)} · ${esc(c.counterparty)}
                 ${candDistance(c)}</span>
               <b>${eur(c.outstandingCents)}</b>
-              ${closed ? "" : `<button class="btn sm" data-pick="${c.id}">Conciliar</button>`}</div>`,
+              ${closed || (c.credit && c.direction === "out") ? "" : `<button class="btn sm" data-pick="${c.id}">Conciliar</button>`}</div>`,
                )
                .join("") ||
              `<div class="it">${candidates.length ? "Ningún documento coincide con la búsqueda." : "Sin documentos abiertos en este sentido."}</div>`
            }
            ${hidden > 0 ? moreNote : ""}
+           ${closed ? "" : selBar}
           </div></div>
 
          ${cashWithdrawalCard(m)}
@@ -15021,10 +15058,14 @@
               if (!c) continue;
               const take = Math.min(c.outstandingCents, left);
               left -= take;
+              /* A supplier's credit note on the money-in side is a refund:
+                 its open amount is shown positive, and the match writes it
+                 with the credit note's own sign. */
+              const amt = (c.sign || 1) * take;
               splits.push(
                 c.kind === "invoice"
-                  ? { invoiceId: id, amountCents: take }
-                  : { billId: id, amountCents: take },
+                  ? { invoiceId: id, amountCents: amt }
+                  : { billId: id, amountCents: amt },
               );
             }
             erp.matchMovementSplit(m.id, splits, "backoffice");
@@ -15040,6 +15081,36 @@
         db.querySelectorAll("[data-pick]").forEach(
           (b) => (b.onclick = () => settle([b.dataset.pick])),
         );
+        db.querySelectorAll("[data-docsel]").forEach(
+          (b) =>
+            (b.onchange = () => {
+              const id = b.dataset.docsel;
+              rcDocSel.ids = b.checked
+                ? rcDocSel.ids.concat(rcDocSel.ids.includes(id) ? [] : [id])
+                : rcDocSel.ids.filter((x) => x !== id);
+              matchDrawer(movId);
+            }),
+        );
+        const selGo = $("#rcSelGo");
+        if (selGo)
+          selGo.onclick = () =>
+            mutate(() => {
+              if (!selFits)
+                throw new Error(
+                  "Los documentos marcados suman " +
+                    eur(Math.abs(selSum)) +
+                    " y el movimiento es de " +
+                    eur(Math.abs(m.amountCents)),
+                );
+              const splits = selDocs.map((c) =>
+                c.kind === "invoice"
+                  ? { invoiceId: c.id, amountCents: selSigned(c) }
+                  : { billId: c.id, amountCents: selSigned(c) },
+              );
+              erp.matchMovementSplit(m.id, splits, "backoffice");
+              rcDocSel = { mov: null, ids: [] };
+              closeDrawer();
+            }, "Movimiento conciliado");
         /* The SAME door the dropdown uses. A proposal that took its own route
                  to the same state is two implementations of one rule, and they drift
                  — which is the note `newContractDrawer` already carries. */
@@ -23386,7 +23457,8 @@
           }
         };
         const classOfDoc = (x) => {
-          if (x.invoice) return GR_LAB.income + (x.invoice.budgetNumber ? " " + x.invoice.budgetNumber : "");
+          if (x.invoice)
+            return GR_LAB.income + (x.invoice.budgetNumber ? " " + x.invoice.budgetNumber : "");
           const al = x.bill.allocations || [];
           if (!al.length) return GR_LAB.unassigned;
           const jobs = [...new Set(al.filter((a) => a.projectId).map((a) => projRef(a.projectId)))];
@@ -23498,7 +23570,11 @@
                   : cents0(m.amountCents);
             viaBank[k] = (viaBank[k] || 0) + amt;
           }
-        const inQuarter = (d) => String(d || "").slice(0, 4) + "-Q" + Math.ceil(Number(String(d || "").slice(5, 7)) / 3) === quarter;
+        const inQuarter = (d) =>
+          String(d || "").slice(0, 4) +
+            "-Q" +
+            Math.ceil(Number(String(d || "").slice(5, 7)) / 3) ===
+          quarter;
         const unsettledRows = [
           [
             "Fecha",
@@ -23517,7 +23593,16 @@
           const paid = viaBank["b:" + b.id] || 0;
           if (Math.abs(b.totalCents - paid) <= 1) continue;
           const x = describeDoc({ billId: b.id });
-          unsettled.push([b.date, x.type, b.number, x.party, x.taxId, b.totalCents, paid, classOfDoc(x)]);
+          unsettled.push([
+            b.date,
+            x.type,
+            b.number,
+            x.party,
+            x.taxId,
+            b.totalCents,
+            paid,
+            classOfDoc(x),
+          ]);
         }
         for (const i of erp.state.invoices.filter((x) => inQuarter(x.date))) {
           const sg = i.kind === "creditNote" ? -1 : 1;
@@ -23530,7 +23615,17 @@
         unsettled
           .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
           .forEach((r) =>
-            unsettledRows.push([r[0], r[1], r[2], r[3], r[4], eurTxt(r[5]), eurTxt(r[6]), eurTxt(r[5] - r[6]), r[7]]),
+            unsettledRows.push([
+              r[0],
+              r[1],
+              r[2],
+              r[3],
+              r[4],
+              eurTxt(r[5]),
+              eurTxt(r[6]),
+              eurTxt(r[5] - r[6]),
+              r[7],
+            ]),
           );
         if (unsettledRows.length === 1)
           unsettledRows.push(["", "", "", "", "", "", "", "", GR_LAB.allSettled]);

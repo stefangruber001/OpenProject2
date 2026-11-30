@@ -20488,6 +20488,132 @@ async function testBillImport(browser, base) {
       ok("facturas: subir el mismo fichero otra vez no propone nada");
     else bad("facturas: segunda pasada", again.shown.slice(0, 160));
 
+    /* S177 · LOS ABONOS EN LA PANTALLA DE CONCILIAR. La devolución de un
+       abono no encontraba nada (el dinero que entra sólo miraba facturas
+       emitidas), y un cargo que es «factura menos vale» no se podía explicar:
+       la pantalla casaba un documento cada vez. Por la puerta real: el abono
+       recién importado, y una factura con su vale marcados juntos. */
+    const setup = await pg.evaluate(async () => {
+      const sup = erp.state.parties.find((p) => String(p.taxId).replace(/\W/g, "") === "B88430459");
+      const acc = erp.addBankAccount({ name: "BBVA abonos E2E", kind: "bank" }, "e2e");
+      const inv = erp.registerBill(
+        {
+          supplierId: sup.id,
+          number: "FAC-VALE-E2E",
+          date: "2026-11-05",
+          baseCents: 13007,
+          vatBp: 2100,
+          vatCents: 2731,
+          allocations: [],
+        },
+        "e2e",
+      );
+      const val = erp.registerBill(
+        {
+          supplierId: sup.id,
+          number: "VAL-E2E",
+          date: "2026-11-05",
+          baseCents: -10000,
+          vatBp: 0,
+          vatCents: 0,
+          allocations: [],
+        },
+        "e2e",
+      );
+      erp.importMovements(
+        acc.id,
+        [
+          {
+            accountingDate: "2026-11-05",
+            concept: "PLATAFORMA CONSTR E2E VALE",
+            amountCents: -5738,
+          },
+          {
+            accountingDate: "2026-11-05",
+            concept: "PLATAFORMA CONSTR E2E DEVOLUCION",
+            amountCents: 8809,
+          },
+        ],
+        "e2e",
+      );
+      const mv = (t) => erp.state.movements.find((m) => m.concept.includes(t));
+      bankAcc = acc.id;
+      goTab("banking", "_reconcile");
+      await new Promise((r) => setTimeout(r, 800));
+      return { inv: inv.id, val: val.id, out: mv("E2E VALE").id, back: mv("E2E DEVOLUCION").id };
+    });
+    const refund = await pg.evaluate(async (ids) => {
+      matchDrawer(ids.back);
+      await new Promise((r) => setTimeout(r, 500));
+      const row = [...document.querySelectorAll("#dbody .it")].find((r) =>
+        r.textContent.includes("00003-2026/A2181/00000523"),
+      );
+      const offered = !!row;
+      const pill = row ? (row.querySelector(".pill") || {}).textContent : "";
+      const pick = row && row.querySelector("[data-pick]");
+      if (pick) pick.click();
+      await new Promise((r) => setTimeout(r, 800));
+      const cn = erp.state.bills.find((b) => b.number === "00003-2026/A2181/00000523");
+      const m = erp.state.movements.find((x) => x.id === ids.back);
+      return { offered, pill, status: m.status, open: erp.billOutstandingCents(cn.id) };
+    }, setup);
+    if (refund.offered && /Abono recibido/.test(refund.pill))
+      ok("abonos: la devolución de +88,09 ofrece el abono del proveedor, marcado como tal");
+    else bad("abonos: candidato de la devolución", JSON.stringify(refund));
+    if (refund.status === "matched" && refund.open === 0)
+      ok("abonos: «Conciliar» lo deja a cero, con su signo");
+    else bad("abonos: devolución conciliada", JSON.stringify(refund));
+    await pg.keyboard.press("Escape");
+    await pg.waitForTimeout(300);
+
+    const both = await pg.evaluate(async (ids) => {
+      matchDrawer(ids.out);
+      await new Promise((r) => setTimeout(r, 400));
+      const q = document.getElementById("rcCandQ");
+      q.value = "E2E";
+      q.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 400));
+      const valRow = document.querySelector(`[data-docsel="${ids.val}"]`);
+      const lone = valRow && valRow.closest(".it").querySelector("[data-pick]");
+      const tick = async (id) => {
+        const b = document.querySelector(`[data-docsel="${id}"]`);
+        b.checked = true;
+        b.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 400));
+      };
+      await tick(ids.inv);
+      const oneOnly = document.getElementById("rcSelGo").disabled;
+      await tick(ids.val);
+      const go = document.getElementById("rcSelGo");
+      const bar = go.closest(".it").textContent.replace(/\s+/g, " ");
+      const ready = !go.disabled;
+      go.click();
+      await new Promise((r) => setTimeout(r, 800));
+      const m = erp.state.movements.find((x) => x.id === ids.out);
+      q.value = "";
+      rcCandQ = "";
+      return {
+        valOffered: !!valRow,
+        valAlone: !!lone,
+        oneOnly,
+        ready,
+        bar: bar.slice(0, 120),
+        status: m.status,
+        open: [erp.billOutstandingCents(ids.inv), erp.billOutstandingCents(ids.val)],
+      };
+    }, setup);
+    if (both.valOffered && !both.valAlone)
+      ok(
+        "abonos: el vale se ofrece contra un cargo, pero sólo para marcarlo — no se concilia solo",
+      );
+    else bad("abonos: vale como candidato", JSON.stringify(both));
+    if (both.oneOnly && both.ready && /57,38/.test(both.bar))
+      ok("abonos: con un documento el botón espera; con factura y vale suma 57,38 y se activa");
+    else bad("abonos: barra de marcados", JSON.stringify(both));
+    if (both.status === "matched" && both.open[0] === 0 && both.open[1] === 0)
+      ok("abonos: «Conciliar los marcados» deja la factura y el vale a cero");
+    else bad("abonos: factura menos vale", JSON.stringify(both));
+
     if (!errors.length) ok("facturas: sin errores de consola");
     else bad("facturas: consola", errors.slice(0, 3).join(" | "));
   } catch (e) {
