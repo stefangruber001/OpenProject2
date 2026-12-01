@@ -43,6 +43,9 @@ on:
           # READ-ONLY. IPv4/IPv6 addresses, listeners, firewall, what the public
           # name resolves to. See ops/net-facts.sh.
           - net-facts
+          # Adds an inbound ICMP rule to the Hetzner firewall (path-MTU
+          # discovery). Idempotent. See ops/allow-icmp.sh.
+          - allow-icmp
           # The development stack. SEPARATE ACTIONS rather than a prod/dev
           # target selector on the ones above, deliberately: a selector would
           # mean every existing step needed a guard, and a step whose guard was
@@ -145,6 +148,10 @@ jobs:
       - name: net-facts
         if: inputs.action == 'net-facts'
         run: bash ops/net-facts.sh
+
+      - name: allow-icmp
+        if: inputs.action == 'allow-icmp'
+        run: bash ops/allow-icmp.sh
 
       # Pull the current release onto the server and prove it arrived. Exactly
       # what ops/deploy-now.sh does from a laptop — the point of having it here
