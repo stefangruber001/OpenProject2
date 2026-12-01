@@ -90,6 +90,17 @@ else
 fi
 ON_SERVER
 
+say "The company's own domain (where a proper name for the ERP would live)"
+DOMAIN="${DOMAIN:-caneisubirats.com}"
+for t in NS SOA CAA MX; do
+  info "$(printf '%-4s %s → %s' "$t" "$DOMAIN" "$(dig +short "$t" "$DOMAIN" | tr '\n' ' ')")"
+done
+for name in "app.$DOMAIN" "erp.$DOMAIN"; do
+  info "$(printf 'A    %s → %s' "$name" "$(dig +short A "$name" | tr '\n' ' ')")"
+  info "$(printf 'AAAA %s → %s' "$name" "$(dig +short AAAA "$name" | tr '\n' ' ')")"
+done
+info "(CAA empty = any certificate authority may issue, Let's Encrypt included.)"
+
 say "From outside (this runner: IPv4 only)"
 HOST_PUBLIC="$("${SSH[@]}" "sed -n 's/^PUBLIC_HOSTNAME=//p' /opt/canei-erp/.env | head -1" </dev/null | tr -d "\"' \r")"
 if [ -n "$HOST_PUBLIC" ]; then
