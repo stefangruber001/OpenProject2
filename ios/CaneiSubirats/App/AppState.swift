@@ -10,6 +10,10 @@ final class AppState: ObservableObject {
     @Published var shareURL: URL?
     @Published var showSplash = true
 
+    /// When this launch began — the self-test times the first tab from here,
+    /// because that is the wait a person opening the app actually has.
+    let launchedAt = Date()
+
     /// The tab bar, and the role it was built for.
     ///
     /// This is the fix for an administrator who opened the app and found a
@@ -49,9 +53,13 @@ final class AppState: ObservableObject {
         // completes — see the broadcast below, which loads any tab whose view
         // has no URL yet. Before, all six fetched at once and all six were
         // redirected to the sign-in screen, so the app opened showing a login
-        // page on every tab and its own content on none. That is what App
-        // Review saw, and "did not load content on any tab" describes it
-        // exactly.
+        // page on every tab and its own content on none.
+        //
+        // This was written as the diagnosis of App Review's "did not load
+        // content on any tab", and it was WRONG about that: the server's access
+        // log later showed the review device never completed a single request
+        // (1 Dec, ops/review-visits.sh) — see `WebViewStore.FirstLoad`. The
+        // change stands on its own merits, which are below.
         //
         // It is also six TLS handshakes and six page loads in the same instant
         // on a device that may have just joined a network, to fetch six copies

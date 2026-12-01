@@ -31,12 +31,26 @@ struct WebContainerView: View {
             WebView(store: store)
                 .opacity(store.hasError ? 0 : 1)
 
+            // Until the tab's first page has arrived, the wait is drawn — see
+            // LoadingView. Laid OVER the web view rather than in place of it:
+            // the web view keeps loading underneath exactly as before, and is
+            // simply uncovered when the page is there.
+            if store.showsFirstLoad {
+                LoadingView(
+                    phase: store.firstLoad,
+                    slow: store.firstLoadIsSlow,
+                    retrying: store.isRetrying
+                ) { store.reload() }
+                    .transition(.opacity)
+            }
+
             if store.hasError {
                 OfflineView(failure: store.errorDetail) { store.reload() }
                     .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.25), value: store.hasError)
+        .animation(.easeInOut(duration: 0.25), value: store.showsFirstLoad)
         .background(Theme.bg)
     }
 }
