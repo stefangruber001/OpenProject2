@@ -3,7 +3,7 @@
 # The iOS simulator gate: a fresh install, a cold launch, every tab — on the
 # newest iOS this Xcode can run, on App Review's own two devices.
 #
-#   MODE=selftest|baseline MIN_IOS=27 OUT=gate-out \
+#   MODE=selftest|baseline MIN_IOS=26 WANT_IOS=27 OUT=gate-out \
 #     tests/ios-gate/run.sh path/to/CaneiSubirats.app
 #
 # WHY. 1.1 (15) and 1.1 (16) were both rejected because every tab was blank —
@@ -29,7 +29,12 @@ set -euo pipefail
 
 APP="${1:?usage: run.sh path/to/CaneiSubirats.app}"
 MODE="${MODE:-selftest}"
-MIN_IOS="${MIN_IOS:-27}"
+# MIN_IOS is the floor: below it the gate fails. WANT_IOS is what App Review
+# runs; a gate that can only reach an older system says so, loudly, on every
+# run. On 1 Dec 2026 GitHub's newest macOS image carries Xcode 26.6, whose
+# newest simulator is iOS 26.5 — there is no iOS 27 simulator to be had there.
+MIN_IOS="${MIN_IOS:-26}"
+WANT_IOS="${WANT_IOS:-27}"
 OUT="${OUT:-gate-out}"
 BUNDLE="com.caneisubirats.erp"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -53,6 +58,11 @@ if [ -z "$RUNTIME" ]; then
 fi
 echo "Runtime: $RUNTIME"
 printf '%s\n' "$RUNTIME" >"$OUT/runtime.txt"
+HAVE_MAJOR="$(printf '%s' "$RUNTIME" | sed -n 's/.*iOS-\([0-9]*\)-.*/\1/p')"
+if [ -n "$HAVE_MAJOR" ] && [ "$HAVE_MAJOR" -lt "$WANT_IOS" ]; then
+  echo "::warning::App Review runs iOS ${WANT_IOS}; the newest simulator with $(xcodebuild -version | head -1) is iOS ${HAVE_MAJOR}. This gate proves the app on iOS ${HAVE_MAJOR}, not on iOS ${WANT_IOS}."
+  printf 'iOS %s wanted, iOS %s tested\n' "$WANT_IOS" "$HAVE_MAJOR" >"$OUT/runtime-gap.txt"
+fi
 
 # The app's own trace, plus what WebKit's networking process says about the
 # connections it makes — where an HTTP/3 attempt would show.

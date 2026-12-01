@@ -40,6 +40,9 @@ on:
           # did the reviewer's device reach this server at all? See
           # ops/review-visits.sh.
           - review-visits
+          # READ-ONLY. IPv4/IPv6 addresses, listeners, firewall, what the public
+          # name resolves to. See ops/net-facts.sh.
+          - net-facts
           # The development stack. SEPARATE ACTIONS rather than a prod/dev
           # target selector on the ones above, deliberately: a selector would
           # mean every existing step needed a guard, and a step whose guard was
@@ -138,6 +141,10 @@ jobs:
           SINCE: ${{ inputs.since }}
           UNTIL: ${{ inputs.until }}
         run: bash ops/review-visits.sh "$SINCE" "$UNTIL"
+
+      - name: net-facts
+        if: inputs.action == 'net-facts'
+        run: bash ops/net-facts.sh
 
       # Pull the current release onto the server and prove it arrived. Exactly
       # what ops/deploy-now.sh does from a laptop — the point of having it here

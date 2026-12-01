@@ -11,8 +11,10 @@ name: iOS · Simulator gate (newest iOS)
 # "offline", both true on a blank page).
 #
 # Now: a Release build, the same Xcode as iOS · TestFlight, the newest iOS
-# runtime this Xcode can run (never older than `min_ios`), App Review's two
-# devices, a brand-new simulator each — fresh install, cold launch, signed out,
+# runtime this Xcode can run (never older than `min_ios`; a warning on every run
+# while that is still older than `want_ios`, the system App Review uses — on
+# 1 Dec 2026 GitHub's newest image tops out at Xcode 26.6 / iOS 26.5), App
+# Review's two devices, a brand-new simulator each — fresh install, cold launch, signed out,
 # exactly the reviewer's position. Every tab must show the sign-in page within
 # 20 s: the form is in the document, there is text, and the screenshot is not a
 # flat colour. See tests/ios-gate/.
@@ -33,7 +35,11 @@ on:
         options: [selftest, baseline]
         default: selftest
       min_ios:
-        description: "Lowest iOS major version accepted"
+        description: "Lowest iOS major version accepted (the gate fails below it)"
+        type: string
+        default: "26"
+      want_ios:
+        description: "The iOS App Review runs (a warning when the runner cannot reach it)"
         type: string
         default: "27"
   workflow_call:
@@ -42,6 +48,9 @@ on:
         type: string
         default: selftest
       min_ios:
+        type: string
+        default: "26"
+      want_ios:
         type: string
         default: "27"
 
@@ -98,6 +107,7 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
           MIN_IOS: ${{ inputs.min_ios }}
+          WANT_IOS: ${{ inputs.want_ios }}
           OUT: ${{ github.workspace }}/gate-out
         run: |
           APP="$(find ios/build-sim/Build/Products -name CaneiSubirats.app -type d | head -1)"
