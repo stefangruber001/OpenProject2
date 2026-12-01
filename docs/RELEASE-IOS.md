@@ -314,6 +314,34 @@ Roughly two in five first submissions are rejected, and the published reasons ar
 mostly this kind of thing rather than anything about the software. This is the
 cheapest possible place to find them.
 
+### What checks the app itself before TestFlight does
+
+**iOS · Simulator gate** (`.github/workflows/ios-ui-tests.yml`, scripts in
+`tests/ios-gate/`) runs before every TestFlight build — `iOS · TestFlight` calls
+it first and builds nothing if it is red. It builds the Release app with the same
+Xcode, installs it fresh on App Review's own two devices (iPhone 17 Pro Max, iPad
+Air 13-inch M3) on the newest simulator iOS the runner has, launches it cold and
+signed out, and walks every tab with the app's `-CaneiSelfTest` hook. Every tab
+must reach the sign-in page within 20 s, with the form in the document, visible
+text, and a screenshot that is not a flat colour.
+
+It exists because 1.1 (15) and 1.1 (16) were both rejected with every tab blank,
+and nothing here had looked at a real screen on the reviewer's system. One limit,
+stated: on 1 Dec 2026 GitHub's newest macOS image tops out at Xcode 26.6 / iOS
+26.5, so the gate proves iOS 26 while App Review uses iOS 27, and warns on every
+run until the runner catches up.
+
+### When App Review says "no content was loaded"
+
+Before reasoning about the app, ask the server: **Actions → Ops → review-visits**
+with the review date as `since`/`until`. It lists every request from Apple's
+network, from the app, from iOS 27 or from any embedded web view, and counts
+everyone else per network. Zero requests from the reviewer means the device
+never reached the server — a network or address problem no app change can fix
+(that is what 8 Oct 2026 showed). `ops → net-facts` and `Probe · is the public
+site reachable` describe the address from outside: IPv4/IPv6, firewall, DNS as
+ten public resolvers see it, HTTP/3 advertisement, TLS.
+
 ---
 
 ## What "one click" honestly means
