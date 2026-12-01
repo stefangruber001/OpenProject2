@@ -4986,8 +4986,16 @@ simulador). El cortafuegos no dejaba pasar ningún ICMP.
   app no se tocó. Sonda pública: `alt-svc: clear`, TLS y rutas en verde.
 - Notas de revisión: qué se ve al abrir y a qué dirección tiene que llegar.
 
-**Pendiente — del operador:** el nombre. Mientras la app apunte a sslip.io, la
-red de revisión de Apple puede seguir sin llegar. Dos registros en DreamHost
+**Build 17: compilada y aprobada por la compuerta, NO subida.** `iOS ·
+TestFlight` (run 46693939306): compuerta en verde (12/12 pestañas), y Apple
+rechazó la primera llamada a App Store Connect con «A required agreement is
+missing or has expired». Es el acuerdo de licencia del Apple Developer Program
+actualizado: sólo el titular de la cuenta puede aceptarlo
+(developer.apple.com/account, y App Store Connect › Business). Hasta entonces
+no hay subida ni envío posible, sea cual sea el código.
+
+**Pendiente — del operador:** (1) aceptar el acuerdo; (2) el nombre. Mientras
+la app apunte a sslip.io, la red de revisión de Apple puede seguir sin llegar. Dos registros en DreamHost
 (`app.caneisubirats.com` A `178.105.10.156` y AAAA `2a01:4f8:c013:a577::1`)
 dan a esa red un nombre de empresa y un camino IPv6 directo, sin NAT64. **No se
 reenvía a revisión hasta decidirlo** (OBJECTIONS #9).
