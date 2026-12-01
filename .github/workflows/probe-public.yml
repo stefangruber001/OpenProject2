@@ -141,18 +141,27 @@ jobs:
           echo "### Resolvers" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           want="$(dig +short A "$HOST" @8.8.8.8 | tail -1)"
+          # A and AAAA both: on an IPv6-only network (App Review's) the device
+          # asks for AAAA, and the network's DNS64 can only synthesise one from
+          # the A record if the AAAA answer is a clean NOERROR with no records.
+          # NXDOMAIN, SERVFAIL or a slow answer there is a name that does not
+          # work on that network while working everywhere else.
           while read -r ip name; do
             [ -z "$ip" ] && continue
-            res="$(dig +time=3 +tries=1 A "$HOST" "@$ip" 2>&1)"
+            res="$(dig +time=3 +tries=1 A "$HOST" "@$ip" 2>&1 || true)"
             status="$(printf '%s' "$res" | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -1)"
+            ms="$(printf '%s' "$res" | sed -n 's/.*Query time: \([0-9]*\) msec.*/\1/p' | head -1)"
             ans="$(printf '%s\n' "$res" | awk '/^;; ANSWER SECTION:/{f=1; next} /^;;/{f=0} f && $4 == "A" {print $5}' | tr '\n' ' ')"
+            res6="$(dig +time=3 +tries=1 AAAA "$HOST" "@$ip" 2>&1 || true)"
+            status6="$(printf '%s' "$res6" | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -1)"
+            ms6="$(printf '%s' "$res6" | sed -n 's/.*Query time: \([0-9]*\) msec.*/\1/p' | head -1)"
             verdict="same"
             if [ -z "$status" ]; then verdict="NO ANSWER (timeout)"
             elif [ "$status" != NOERROR ]; then verdict="REFUSED ($status)"
             elif [ -z "$ans" ]; then verdict="EMPTY"
             elif ! printf '%s' "$ans" | grep -qw "$want"; then verdict="DIFFERENT ADDRESS (likely a block page)"
             fi
-            printf '%-16s %-28s %-8s %-18s %s\n' "$ip" "$name" "${status:--}" "${ans:--}" "$verdict" | tee -a "$GITHUB_STEP_SUMMARY"
+            printf '%-16s %-24s A %-8s %5sms %-16s AAAA %-9s %5sms  %s\n' "$ip" "$name" "${status:--}" "${ms:--}" "${ans:--}" "${status6:-timeout}" "${ms6:--}" "$verdict" | tee -a "$GITHUB_STEP_SUMMARY"
           done <<'RESOLVERS'
           8.8.8.8 Google
           1.1.1.1 Cloudflare
@@ -165,6 +174,20 @@ jobs:
           8.26.56.26 Comodo-Secure
           76.76.2.1 ControlD-malware
           RESOLVERS
+          # And the name's own authoritative servers, asked directly: what a
+          # DNS64 resolver anywhere ends up asking, without any cache between.
+          zone="$(printf '%s' "$HOST" | awk -F. '{print $(NF-1) "." $NF}')"
+          echo "" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "authoritative servers for $zone:" | tee -a "$GITHUB_STEP_SUMMARY"
+          for ns in $(dig +short NS "$zone" @8.8.8.8 | sort); do
+            for t in A AAAA; do
+              r="$(dig +time=3 +tries=1 +norecurse "$t" "$HOST" "@$ns" 2>&1 || true)"
+              s="$(printf '%s' "$r" | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -1)"
+              m="$(printf '%s' "$r" | sed -n 's/.*Query time: \([0-9]*\) msec.*/\1/p' | head -1)"
+              a="$(printf '%s\n' "$r" | awk -v t="$t" '/^;; ANSWER SECTION:/{f=1; next} /^;;/{f=0} f && $4 == t {print $5}' | tr '\n' ' ')"
+              printf '  %-28s %-4s %-9s %5sms %s\n' "$ns" "$t" "${s:-timeout}" "${m:--}" "${a:--}" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          done
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: HTTP/3 must not be advertised while UDP 443 is closed
