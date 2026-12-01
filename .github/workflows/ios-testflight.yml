@@ -35,7 +35,21 @@ permissions:
   contents: read
 
 jobs:
+  # NOTHING IS UPLOADED THAT HAS NOT BEEN SEEN WORKING ON THE NEWEST iOS.
+  #
+  # 1.1 (15) and 1.1 (16) both reached App Review without ever having been
+  # launched on iOS 27, and both came back with every tab blank. The gate is a
+  # fresh install and a cold launch on App Review's own iPhone and iPad, on the
+  # newest simulator runtime this Xcode runs; every tab must show the sign-in
+  # page. See .github/workflows/ios-ui-tests.yml and tests/ios-gate/.
+  gate:
+    uses: ./.github/workflows/ios-ui-tests.yml
+    with:
+      mode: selftest
+      min_ios: "27"
+
   testflight:
+    needs: gate
     runs-on: macos-latest
     timeout-minutes: 40
     defaults:

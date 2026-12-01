@@ -1,77 +1,124 @@
-name: iOS UI tests (Maestro)
+name: iOS · Simulator gate (newest iOS)
 
-# Autonomous native UI testing of the app on the iOS Simulator: builds the app
-# (no signing needed for the simulator), boots a simulator, installs the app,
-# and runs the Maestro flows in ios/maestro (launch, tab navigation, and driving
-# the customer journey through the WKWebView).
+# THE CHECK THAT WOULD HAVE CAUGHT BOTH REJECTIONS — OR CLEARED THE APP OF THEM.
 #
-# Manual trigger only, so it never fires on ordinary pushes or emails failures.
+# App Review rejected 1.1 (15) on an iPad Air (M3) running iPadOS 27.0 and
+# 1.1 (16) on an iPhone 17 Pro Max running iOS 27.0, both times because every
+# tab was blank. Neither build had ever been launched on iOS 27: the builds were
+# made with Xcode 26.6, and this workflow — then a Maestro smoke test — had not
+# run since July, asserted tab names that no longer exist, and would have passed
+# on a blank screen anyway (it checked the tab BAR and the absence of the word
+# "offline", both true on a blank page).
+#
+# Now: a Release build, the same Xcode as iOS · TestFlight, the newest iOS
+# runtime this Xcode can run (never older than `min_ios`), App Review's two
+# devices, a brand-new simulator each — fresh install, cold launch, signed out,
+# exactly the reviewer's position. Every tab must show the sign-in page within
+# 20 s: the form is in the document, there is text, and the screenshot is not a
+# flat colour. See tests/ios-gate/.
+#
+# iOS · TestFlight calls this before it builds anything, so no build reaches
+# TestFlight — or App Review — without having been seen working on the newest
+# iOS first. Run it by hand to diagnose: Actions → this workflow → Run.
+#
+# Signed out ONLY, by design: the artifacts are screenshots, and a signed-in
+# screenshot of production is a picture of the company's customers.
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "selftest = every tab, judged. baseline = cold launch + one screenshot (for builds older than the self-test)."
+        type: choice
+        options: [selftest, baseline]
+        default: selftest
+      min_ios:
+        description: "Lowest iOS major version accepted"
+        type: string
+        default: "27"
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        default: selftest
+      min_ios:
+        type: string
+        default: "27"
+
+permissions:
+  contents: read
 
 jobs:
-  ui:
+  gate:
+    # Same runner image and Xcode selection as iOS · TestFlight, so the binary
+    # judged here is built the way the uploaded one is.
     runs-on: macos-latest
-    timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: ios
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      - name: Select Xcode (same as iOS · TestFlight)
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
 
-      - name: Build app for the simulator (no code signing)
+      - name: Show Xcode, SDKs and simulator runtimes
         run: |
-          xcodebuild \
-            -project CaneiSubirats.xcodeproj \
-            -scheme CaneiSubirats \
-            -configuration Debug \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build-sim \
-            CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i -E 'iphone|simulator' || true
+          xcrun simctl list runtimes
+          ls -d /Applications/Xcode* 2>/dev/null || true
 
-      - name: Boot an iPhone simulator
+      - name: Build the app (Release, simulator, unsigned)
+        id: build
+        working-directory: ios
         run: |
-          # Pick the newest available iPhone on an installed iOS runtime.
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin); c=[x for k,v in d['devices'].items() if 'iOS' in k for x in v if 'iPhone' in x['name']]; print(c[-1]['udid'] if c else '')")
-          test -n "$UDID" || { echo 'no iPhone simulator available'; xcrun simctl list devices available; exit 1; }
-          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-          echo "Using simulator $UDID"
-          xcrun simctl boot "$UDID" || true
-          open -a Simulator || true
-          # Bounded poll for the Booted state (never hangs the job).
-          for i in $(seq 1 60); do
-            if xcrun simctl list devices | grep "$UDID" | grep -q "Booted"; then echo "simulator booted"; break; fi
-            sleep 3
-          done
-          xcrun simctl list devices | grep "$UDID" || true
+          if ! xcodebuild \
+              -project CaneiSubirats.xcodeproj \
+              -scheme CaneiSubirats \
+              -configuration Release \
+              -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath build-sim \
+              CODE_SIGNING_ALLOWED=NO build >../xcodebuild.log 2>&1; then
+            echo "::error::The app does not build."
+            grep -E ' error: |error: |BUILD FAILED' ../xcodebuild.log | head -60
+            tail -25 ../xcodebuild.log
+            exit 1
+          fi
+          grep -E ' warning: ' ../xcodebuild.log | grep -v -E 'appintentsmetadataprocessor|Run script build phase' | sort -u | head -20 || true
+          tail -3 ../xcodebuild.log
 
-      - name: Install the app on the simulator
+      - name: Python for the judge
         run: |
-          APP=$(find build-sim/Build/Products -name 'CaneiSubirats.app' -type d | head -1)
-          echo "Installing $APP"
-          xcrun simctl install "$SIM_UDID" "$APP"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
 
-      - name: Install Maestro
+      - name: Run on iPhone and iPad (fresh install, cold launch, every tab)
+        env:
+          MODE: ${{ inputs.mode }}
+          MIN_IOS: ${{ inputs.min_ios }}
+          OUT: ${{ github.workspace }}/gate-out
         run: |
-          curl -Ls "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          APP="$(find ios/build-sim/Build/Products -name CaneiSubirats.app -type d | head -1)"
+          bash tests/ios-gate/run.sh "$APP"
 
-      - name: Run Maestro flows
-        run: maestro --device "$SIM_UDID" test maestro --format junit --output ../maestro-report.xml
+      - name: Judge
+        # Even when a device run failed: the verdict says which tab and why.
+        if: always() && steps.build.outcome == 'success'
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" tests/ios-gate/check.py gate-out --mode "$MODE" | tee gate-out/verdict.txt
+          exit "${PIPESTATUS[0]}"
 
-      - name: Upload Maestro report + screenshots
+      - name: Keep the screenshots, results and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: maestro-results
+          name: ios-gate-${{ inputs.mode }}-${{ github.run_id }}
           path: |
-            maestro-report.xml
-            ~/.maestro/tests/**/*.png
+            gate-out
+            xcodebuild.log
           if-no-files-found: ignore
+          retention-days: 14
