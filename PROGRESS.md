@@ -4928,3 +4928,10 @@ Deploy con `release`: smoke, promoción y verify en verde.
 producción el 30/11 por orden expresa del operador («After finish, release
 inmediatelly»), con CI, navegador 955/955 y el recorrido en verde. Deploy con
 `release`: smoke, promoción y verify en verde.
+
+## S181 · Los cafés
+
+- Categoría nueva **«Comidas y dietas»** (cuenta 629.2) y motivo **«Tique de
+  caja, sin factura»**. El motivo ya no viene preseleccionado («Comisión
+  bancaria» se aplicaba sin que nadie lo eligiera). Migración v31 para los
+  libros que ya existen.

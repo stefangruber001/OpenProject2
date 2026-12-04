@@ -5338,6 +5338,12 @@ window.CANEI_DICT.ca = {
     "El document original no es toca: aquí només s'anota el que ja es va emetre, amb el seu número i la seva data.",
   "Obras que empezaron antes: la factura ya emitida se registra aquí para que la obra tenga su historial completo. No se vuelve a emitir ni se reimprime.":
     "Obres que van començar abans: la factura ja emesa es registra aquí perquè l'obra tingui el seu historial complet. No es torna a emetre ni es reimprimeix.",
+  // S181 · los cafés: una categoría para comidas y un motivo de verdad.
+  "Comidas y dietas": "Àpats i dietes",
+  "Tique de caja, sin factura": "Tiquet de caixa, sense factura",
+  "Motivo sin factura…": "Motiu sense factura…",
+  "Elige también el motivo por el que no hay factura.":
+    "Tria també el motiu pel qual no hi ha factura.",
   // S178 · los duplicados que no se reconocían: extractos y facturas.
   "Ya registradas con otros datos: no se cambian": "Ja registrades amb altres dades: no es canvien",
   "registrada con otro número, misma fecha y base":

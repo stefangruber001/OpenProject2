@@ -427,6 +427,7 @@
       "taxes",
       "fixedAsset",
       "renting",
+      "meals",
       "otherOverhead",
     ], // GES-05/09
     changeStatuses: ["identified", "priced", "approved", "rejected", "executed", "invoiced"], // CHG-05
@@ -551,6 +552,11 @@
        Owner-maintained like every list here: the codes are stored on the
        movements forever, the labels are what get edited. */
     unbackedReasons: [
+      /* The commonest reason of all, and the one the list did not have: a
+         café, a fuel stop or a hardware shop's till receipt, which carries
+         no invoice made out to the company. Without it a bulk «Identificar»
+         of a quarter's coffees recorded each one as a bank commission. */
+      { code: "tique", es: "Tique de caja, sin factura", ca: "Tiquet de caixa, sense factura" },
       { code: "comision", es: "Comisión bancaria", ca: "Comissió bancària" },
       {
         code: "traspaso",
@@ -662,6 +668,7 @@
       { code: "631", es: "Otros tributos", ca: "Altres tributs", overhead: "taxes" },
       { code: "218", es: "Inmovilizado", ca: "Immobilitzat", overhead: "fixedAsset" },
       { code: "621.1", es: "Renting", ca: "Rènting", overhead: "renting" },
+      { code: "629.2", es: "Comidas y dietas", ca: "Àpats i dietes", overhead: "meals" },
       {
         code: "629.9",
         es: "Otros gastos generales",

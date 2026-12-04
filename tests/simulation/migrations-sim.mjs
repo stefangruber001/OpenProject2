@@ -1451,6 +1451,55 @@ throws(() => M.migrate({ ...v1, schemaVersion: 999 }), "a far-future blob throws
   assert(!empty.budgets || empty.budgets.length === 0, "v28: a blob with no budgets survives it");
 }
 
+/* ---------------- v31: meals, and the till-receipt reason ---------------- */
+{
+  const lists = {
+    accounts: [
+      { code: "629.1", es: "Oficina", ca: "Oficina", overhead: "office" },
+      {
+        code: "629.9",
+        es: "Otros gastos generales",
+        ca: "Altres despeses generals",
+        overhead: "otherOverhead",
+      },
+    ],
+    unbackedReasons: [{ code: "comision", es: "Comisión bancaria", ca: "Comissió bancària" }],
+  };
+  const out = M.migrate({ schemaVersion: 30, lists: JSON.parse(JSON.stringify(lists)) }).state;
+  const codes = out.lists.accounts.map((a) => a.code);
+  assert(
+    codes.join(",") === "629.1,629.2,629.9" && out.lists.accounts[1].overhead === "meals",
+    "v31: a saved chart of accounts gains «Comidas y dietas» (629.2) before «Otros gastos generales»",
+    codes.join(","),
+  );
+  assert(
+    out.lists.unbackedReasons[0].code === "tique" && out.lists.unbackedReasons.length === 2,
+    "v31: «Tique de caja, sin factura» becomes the first reason, the owner's own kept",
+    JSON.stringify(out.lists.unbackedReasons.map((r) => r.code)),
+  );
+  const twice = M.migrate({ ...out, schemaVersion: 30 }).state;
+  assert(
+    twice.lists.accounts.length === 3 && twice.lists.unbackedReasons.length === 2,
+    "v31: running it twice equals running it once",
+  );
+  const own = M.migrate({
+    schemaVersion: 30,
+    lists: {
+      accounts: [{ code: "627.5", es: "Restaurantes", overhead: "meals" }],
+      unbackedReasons: [],
+    },
+  }).state;
+  assert(
+    own.lists.accounts.length === 1 && own.lists.accounts[0].code === "627.5",
+    "v31: an owner who already mapped meals to their own account is left alone",
+  );
+  const erp = ERP.from(out);
+  assert(
+    erp.listActive("unbackedReasons").some((r) => r.code === "tique"),
+    "v31: the engine accepts the new reason",
+  );
+}
+
 /* ---------------- report ---------------- */
 const failed = checks.filter((c) => !c.pass);
 console.log(`\n──── schema migration simulation ────`);

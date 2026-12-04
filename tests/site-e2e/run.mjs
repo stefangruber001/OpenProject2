@@ -8896,6 +8896,20 @@ async function testBankAndCash(browser, base) {
       const id = row && row.dataset.id;
       row.click();
       await new Promise((r) => setTimeout(r, 500));
+      /* S181: no reason is preselected. Pressed without one, nothing is
+         written; with one, the movement leaves the queue. */
+      document.getElementById("rcUnbacked").click();
+      await new Promise((r) => setTimeout(r, 300));
+      const refusedWithout = !(erp.state.movements.find((x) => x.id === id) || {}).unbacked;
+      document
+        .querySelectorAll(".modal button")
+        .forEach((b) => /Entendido|OK|Aceptar/i.test(b.textContent) && b.click());
+      await new Promise((r) => setTimeout(r, 200));
+      if (!document.getElementById("rcWhy")) {
+        row.click();
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      document.getElementById("rcWhy").value = "comision";
       document.getElementById("rcUnbacked").click();
       await new Promise((r) => setTimeout(r, 400));
       const m = erp.state.movements.find((x) => x.id === id);
@@ -8903,9 +8917,15 @@ async function testBankAndCash(browser, base) {
         before,
         after: erp.unreconciledMovements().length,
         reason: m && m.unbacked && m.unbacked.reason,
+        refusedWithout,
       };
     });
-    if (marked.after === marked.before - 1 && marked.reason)
+    if (marked.refusedWithout)
+      ok(
+        "1D: «Sin factura, con motivo» with no reason chosen writes nothing (S181: nothing preselected)",
+      );
+    else bad("1D: no preselected reason", JSON.stringify(marked));
+    if (marked.after === marked.before - 1 && marked.reason === "comision")
       ok(
         `1D: marking removes exactly one from the queue (${marked.before} → ${marked.after}, motivo ${marked.reason})`,
       );
@@ -13745,8 +13765,35 @@ async function testAdmin(browser, base) {
        button races the poller and reads as a false failure if it loses; the
        honest check is the STATE the confirm was supposed to produce, waited
        for rather than assumed. */
+    /* S181: the reason is not preselected — a quarter of coffees went to the
+       gestoría as bank commissions — and the meals category exists. */
+    const noReason = await pg.evaluate(async (ids) => {
+      const cats = [...document.getElementById("rcBulkCat").options].map((o) => o.value);
+      const whys = [...document.getElementById("rcBulkWhy").options].map((o) => o.value);
+      document.getElementById("rcBulkCat").value = "meals";
+      document.getElementById("rcBulkClassify").click();
+      await new Promise((r) => setTimeout(r, 600));
+      document
+        .querySelectorAll(".modal button")
+        .forEach((b) => /Entendido|OK|Aceptar/i.test(b.textContent) && b.click());
+      await new Promise((r) => setTimeout(r, 200));
+      const rows = ids.map((id) => erp.state.movements.find((m) => m.id === id));
+      return {
+        meals: cats.includes("meals"),
+        firstWhy: whys[0],
+        tique: whys[1] === "tique",
+        untouched: rows.every((m) => m.status === "unallocated" && !m.unbacked),
+      };
+    }, bulkSetup.ids);
+    if (noReason.meals && noReason.firstWhy === "" && noReason.tique && noReason.untouched)
+      ok(
+        "PK7-E: «Comidas y dietas» is offered, no reason is preselected, and without one nothing is written",
+      );
+    else bad("PK7-E: bulk reason required", JSON.stringify(noReason));
+
     const classified = await pg.evaluate(async (ids) => {
       document.getElementById("rcBulkCat").value = "office";
+      document.getElementById("rcBulkWhy").value = "tique";
       document.getElementById("rcBulkClassify").click();
       await new Promise((r) => setTimeout(r, 900));
       const rows = ids.map((id) => erp.state.movements.find((m) => m.id === id));

@@ -14420,7 +14420,7 @@
              .map(([k, l]) => `<option value="${k}">${esc(l)}</option>`)
              .join("")}
           </select>
-          <select class="inline" id="rcBulkWhy">${erp
+          <select class="inline" id="rcBulkWhy"><option value="">Motivo sin factura…</option>${erp
             .listActive("unbackedReasons")
             .map((x) => `<option value="${x.code}">${esc(x.es)}</option>`)
             .join("")}</select>
@@ -14492,7 +14492,14 @@
             say("Elige primero la categoría de gasto general.");
             return;
           }
+          /* No reason is preselected any more: «Comisión bancaria» sat first,
+             and a quarter of coffees identified in bulk went to the gestoría
+             as bank commissions. A reason somebody did not choose is not one. */
           const why = $("#rcBulkWhy").value;
+          if (!why) {
+            say("Elige también el motivo por el que no hay factura.");
+            return;
+          }
           const yes = await askConfirm("Clasificar en bloque", {
             body: "Los movimientos seleccionados se identifican como gasto general, con el motivo elegido. Cada uno puede deshacerse por separado desde Conciliados.",
             okLabel: "Identificar",
@@ -15026,7 +15033,7 @@
            <button class="btn sm" id="rcClassify">Clasificar</button>
            <button class="btn sm" id="rcAttach">📎 Justificante</button>
            <span style="flex:1"></span>
-           <select class="inline" id="rcWhy">${erp
+           <select class="inline" id="rcWhy"><option value="">Motivo sin factura…</option>${erp
              .listActive("unbackedReasons")
              .map((x) => `<option value="${x.code}">${esc(x.es)}</option>`)
              .join("")}</select>
@@ -15203,11 +15210,16 @@
         if (att) att.onclick = () => receiptDrawer(m.id);
         const unb = $("#rcUnbacked");
         if (unb)
-          unb.onclick = () =>
+          unb.onclick = () => {
+            if (!$("#rcWhy").value) {
+              say("Elige también el motivo por el que no hay factura.");
+              return;
+            }
             mutate(() => {
               erp.markMovementUnbacked(m.id, $("#rcWhy").value, "backoffice");
               closeDrawer();
             }, "Movimiento explicado — sale de la cola sin factura");
+          };
         const nodoc = $("#rcNoDoc");
         if (nodoc)
           nodoc.onclick = () =>
@@ -20110,6 +20122,7 @@
         taxes: "Impuestos",
         fixedAsset: "Inmovilizado",
         renting: "Renting",
+        meals: "Comidas y dietas",
         otherOverhead: "Otros gastos generales",
       };
       const COST_KIND_LABEL = {

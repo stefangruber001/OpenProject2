@@ -6819,6 +6819,14 @@ window.CANEI_DICT = {
       "Obras que empezaron antes: la factura ya emitida se registra aquí para que la obra tenga su historial completo. No se vuelve a emitir ni se reimprime.",
       "Jobs that started earlier: an invoice already issued is recorded here so the job has its full history. It is neither reissued nor reprinted.",
     ],
+    // S181 · los cafés: una categoría para comidas y un motivo de verdad.
+    ["Comidas y dietas", "Meals and allowances"],
+    ["Tique de caja, sin factura", "Till receipt, no invoice"],
+    ["Motivo sin factura…", "Reason for no invoice…"],
+    [
+      "Elige también el motivo por el que no hay factura.",
+      "Choose the reason there is no invoice as well.",
+    ],
     // S178 · los duplicados que no se reconocían: extractos y facturas.
     [
       "Ya registradas con otros datos: no se cambian",

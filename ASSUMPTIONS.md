@@ -12933,3 +12933,33 @@ de IVA, 178,00 €) sigue arriba al 65 %, y la devolución de BigMat encuentra s
 abono al 65 %.
 
 Capacidad 39/39 (+3), navegador 955/955. El paquete `site/erp-factory.{js,cjs}` regenerado.
+
+## S181 · Los cafés: una categoría para comidas y un motivo de verdad
+
+Conciliando producción, el operador seleccionó 82 cargos de cafetería
+(PAMOLI, BAR LOS PINOS…) para identificarlos en bloque, y la barra le obligó
+a dos cosas falsas: una categoría que no era la suya — no hay «comidas», eligió
+«Oficina» — y un motivo de «sin factura» que ya venía elegido: **«Comisión
+bancaria»**, el primero de la lista, que es la única que ofrecía comisión,
+traspaso, intereses o impuestos. Cada café habría llegado a la gestoría como
+una comisión del banco.
+
+**Decisiones:**
+
+- **Categoría «Comidas y dietas»** (`meals`), con su cuenta **629.2** en el
+  plan, delante de «Otros gastos generales» (629.9). Es la mayor parte de los
+  gastos pequeños de un trimestre y merecía su propia línea. Si la gestoría
+  prefiere otra cuenta (627 para atenciones a clientes, por ejemplo), es un
+  dato de la lista, no código.
+- **Motivo «Tique de caja, sin factura»**, el primero de la lista. Es lo que
+  es un café: un tique sin el NIF de la empresa. Lo que eso implica para el
+  IVA lo decide la gestoría; el motivo le da el dato.
+- **Ningún motivo preseleccionado**, ni en la barra en bloque ni en el panel
+  de un movimiento: un desplegable que empieza en «Motivo sin factura…» y no
+  deja seguir sin elegir. Un motivo que nadie eligió no es un motivo.
+- **Migración v31**: las listas se siembran una vez y luego son del dueño, así
+  que una cuenta o un motivo nuevos no llegan solos a un libro que ya existe.
+  Se añaden si faltan (por código, y la cuenta también por categoría), sin
+  tocar lo que el dueño ya hizo; dos pasadas, el mismo resultado.
+
+Migraciones 159/159 (+5), y cuatro comprobaciones en el navegador.
