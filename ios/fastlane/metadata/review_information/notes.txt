@@ -15,6 +15,14 @@ SIGNING IN
 The app opens on the sign-in screen. Use the demo account above. One sign-in
 covers the whole app; the other tabs fill in behind it.
 
+WHAT YOU SEE FIRST
+While each tab fetches its first page the app shows "Loading Canei…" with a
+spinner; on a normal connection the sign-in screen follows within a few
+seconds. If the company's server cannot be reached from the network the device
+is on, the app says so on screen — what failed, and the server's address — and
+offers "Try again". The app needs to reach https://178-105-10-156.sslip.io over
+HTTPS (port 443).
+
 WHAT TO LOOK AT AFTER SIGNING IN
 1. Torre de control — the owner's dashboard: pipeline, cash, margins, alerts.
 2. Maestros > Clientes — the customer register, 57 records, with search,

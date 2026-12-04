@@ -4929,6 +4929,77 @@ producción el 30/11 por orden expresa del operador («After finish, release
 inmediatelly»), con CI, navegador 955/955 y el recorrido en verde. Deploy con
 `release`: smoke, promoción y verify en verde.
 
+## S180 · Apple nunca llegó al servidor: la pantalla en blanco era la espera (2026-12-01)
+
+**Hecho, en dev — no liberado.** El rechazo de la 1.1 (16) (8 oct, iPhone 17
+Pro Max, iOS 27.0, todas las pestañas en blanco) tiene por fin una causa
+medida, no razonada.
+
+**La prueba: el registro de acceso del servidor.** `ops → review-visits`
+(nuevo, sólo lectura) lee el registro de Caddy, que llega hasta el 2 oct 17:30.
+El día de la revisión no hay ni una petición desde la red de Apple
+(17.0.0.0/8), ni con la marca `CaneiApp/`, ni de ningún iOS 27, ni de ninguna
+vista web embebida fuera de España (la única: un iPhone con iOS 18.7 de una red
+española). **El dispositivo del revisor no completó una sola petición HTTPS**:
+el fallo está antes de HTTP —nombre, conexión o TLS— en el camino hasta
+`178-105-10-156.sslip.io`. La 1.1 (16) no dibuja nada mientras espera, de ahí
+el verde claro vacío. El diagnóstico de S34 («seis pantallas de login») era
+erróneo; corregido también en el comentario de `AppState`.
+
+**Descartado, midiendo.** DNS: diez resolvedores públicos, también los de
+filtrado (Quad9, OpenDNS FamilyShield, CleanBrowsing, Cloudflare malware…),
+devuelven la A correcta y un AAAA vacío limpio, y los servidores autoritativos
+de sslip.io también — el DNS64 de Apple puede sintetizar. App en iOS 26.5
+(simulador, iPhone 17 Pro Max e iPad Air 13" M3, instalación limpia, sin
+sesión): las seis pestañas llegan a la pantalla de acceso. No hay simulador de
+iOS 27 en los runners de GitHub (imagen macos-26 del 23 nov: Xcode 26.6, iOS
+26.5 como mucho); el operador ve la pantalla de acceso con su iPhone en iOS 27.
+Queda en el camino de red: un filtro por categoría de nombre («dynamic DNS» es
+una categoría que los cortafuegos corporativos bloquean por defecto) o la
+traducción NAT64 de una dirección sólo-IPv4.
+
+**Hechos de red (`ops → net-facts`, nuevo, sólo lectura).** IPv6
+`2a01:4f8:c013:a577::1` configurada, escuchando en 80/443 y respondiendo 200
+en `/api/health`. El nombre sslip.io no tiene AAAA. Caddy anunciaba HTTP/3 con
+UDP 443 cerrado, y iOS prueba QUIC en la primera conexión (registro de red del
+simulador). El cortafuegos no dejaba pasar ningún ICMP.
+
+**Hecho:**
+
+- App (build 17): la primera carga de cada pestaña se ve (`LoadingView`) con
+  plazo — a los 10 s dice qué falta y ofrece reintentar, a los 45 s es un error
+  con nombre; timeout de petición 20 s; el reintento automático se ve;
+  -999/102 en la primera carga ya no se tragan; una redirección fuera del host
+  es un error con nombre (antes rebotaba a Safari); 5xx con página vacía y
+  «un archivo en vez de la página» también; proceso web muerto sin página = se
+  vuelve a pedir; marca `CaneiApp/` desde la primera petición; traza
+  `os.Logger`; textos de carga y error en es/ca/en; `-CaneiSelfTest`.
+- Compuerta de simulador (`ios-ui-tests.yml`, `tests/ios-gate/`): Release, mismo
+  Xcode que TestFlight, iPhone 17 Pro Max + iPad Air 13" M3, el iOS más nuevo
+  disponible (≥ 26; avisa mientras sea < 27). Cada pestaña debe mostrar el
+  formulario de acceso, con texto y sin pantalla plana. `iOS · TestFlight` la
+  ejecuta antes de compilar. Verde con el código de la 17 (primera pestaña en
+  11–14 s desde el arranque en frío del simulador, las demás < 1,1 s).
+- Servidor (aprobado por el operador en el plan del 1 dic, sólo estos dos):
+  HTTP/3 apagado (`protocols h1 h2`) y `Alt-Svc: clear`; ICMP permitido (v4 y
+  v6). `sync-server`: Caddyfile validado y puerta recreada; el contenedor de la
+  app no se tocó. Sonda pública: `alt-svc: clear`, TLS y rutas en verde.
+- Notas de revisión: qué se ve al abrir y a qué dirección tiene que llegar.
+
+**Build 17: compilada y aprobada por la compuerta, NO subida.** `iOS ·
+TestFlight` (run 46693939306): compuerta en verde (12/12 pestañas), y Apple
+rechazó la primera llamada a App Store Connect con «A required agreement is
+missing or has expired». Es el acuerdo de licencia del Apple Developer Program
+actualizado: sólo el titular de la cuenta puede aceptarlo
+(developer.apple.com/account, y App Store Connect › Business). Hasta entonces
+no hay subida ni envío posible, sea cual sea el código.
+
+**Pendiente — del operador:** (1) aceptar el acuerdo; (2) el nombre. Mientras
+la app apunte a sslip.io, la red de revisión de Apple puede seguir sin llegar. Dos registros en DreamHost
+(`app.caneisubirats.com` A `178.105.10.156` y AAAA `2a01:4f8:c013:a577::1`)
+dan a esa red un nombre de empresa y un camino IPv6 directo, sin NAT64. **No se
+reenvía a revisión hasta decidirlo** (OBJECTIONS #9).
+
 ## S181 · Los cafés
 
 - Categoría nueva **«Comidas y dietas»** (cuenta 629.2) y motivo **«Tique de

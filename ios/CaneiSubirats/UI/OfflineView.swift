@@ -26,20 +26,28 @@ struct OfflineView: View {
     private var isOffline: Bool { failure?.isOffline ?? true }
 
     private var headline: String {
-        failure?.headline ?? "You're offline"
+        failure?.headline ?? UIText.pick(en: "You're offline", es: "Sin conexión", ca: "Sense connexió")
     }
 
     private var detail: String {
-        failure?.detail
-            ?? "This app loads your live workspace from the web. Reconnect and try again — your saved projects stay on this device."
+        failure?.detail ?? UIText.pick(
+            en: "This app loads your live workspace from the web. Reconnect and try again — your saved projects stay on this device.",
+            es: "Esta app carga tu espacio de trabajo desde la web. Vuelve a conectarte e inténtalo de nuevo; tus proyectos guardados siguen en este dispositivo.",
+            ca: "Aquesta app carrega el teu espai de treball des del web. Torna't a connectar i torna-ho a provar; els teus projectes desats continuen en aquest dispositiu.")
     }
 
     /// A slash through the signal only when that is the truth. A padlock for a
-    /// refused certificate, a cloud for everything else the server did.
+    /// refused certificate, a signpost for a request sent elsewhere, a cloud
+    /// for everything else the server did. Chosen by kind — the headline is
+    /// translated now, and a sentence is no key.
     private var symbol: String {
         guard let f = failure else { return "wifi.slash" }
-        if f.isOffline { return "wifi.slash" }
-        return f.headline == "Secure connection refused" ? "lock.trianglebadge.exclamationmark" : "exclamationmark.icloud"
+        switch f.kind {
+        case .offline: return "wifi.slash"
+        case .certificate: return "lock.trianglebadge.exclamationmark"
+        case .redirected: return "arrow.triangle.branch"
+        default: return "exclamationmark.icloud"
+        }
     }
 
     var body: some View {
@@ -73,7 +81,8 @@ struct OfflineView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.clockwise")
                         .rotationEffect(.degrees(spin ? 360 : 0))
-                    Text("Try again").fontWeight(.semibold)
+                    Text(UIText.pick(en: "Try again", es: "Reintentar", ca: "Torna-ho a provar"))
+                        .fontWeight(.semibold)
                 }
                 .font(Theme.sans(16, weight: .semibold))
                 .foregroundStyle(.white)
@@ -101,5 +110,7 @@ struct OfflineView: View {
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.pageGradient.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("load-error")
     }
 }

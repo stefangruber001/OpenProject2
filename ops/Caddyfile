@@ -26,6 +26,19 @@
 {
 	# Where Let's Encrypt sends expiry warnings if renewal ever stops working.
 	email {$ACME_EMAIL}
+
+	# HTTP/1.1 and HTTP/2 only — NO HTTP/3. Caddy enables HTTP/3 by default and
+	# advertises it (`alt-svc: h3=":443"; ma=2592000`), but HTTP/3 runs over UDP
+	# and the firewall opens TCP only (ops/open-web.sh): every client was being
+	# told, for 30 days at a time, to try a door that does not open. iOS tries it
+	# on the very first connection — the simulator's network log shows it
+	# (1 Dec 2026) — and recovers by falling back to TCP, which is a race this
+	# setup does not need to run. No client has ever actually used HTTP/3 here,
+	# because none could reach it, so turning it off changes nothing for anyone
+	# who works today. See also `Alt-Svc "clear"` in the site blocks.
+	servers {
+		protocols h1 h2
+	}
 }
 
 {$PUBLIC_HOSTNAME} {
@@ -56,6 +69,10 @@
 		Referrer-Policy "same-origin"
 		# Server software and version is free reconnaissance.
 		-Server
+		# Forget the HTTP/3 alternative this server advertised until 1 Dec
+		# 2026 — clients cache it for 30 days, and a response without the
+		# header does not clear it; this does (RFC 7838). Harmless to keep.
+		Alt-Svc "clear"
 	}
 
 	log {
@@ -108,6 +125,7 @@
 		X-Frame-Options "SAMEORIGIN"
 		Referrer-Policy "same-origin"
 		-Server
+		Alt-Svc "clear"
 	}
 
 	# A separate file, so "what happened on dev" and "what happened to the

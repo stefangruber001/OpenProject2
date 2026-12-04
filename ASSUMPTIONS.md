@@ -12934,6 +12934,41 @@ abono al 65 %.
 
 Capacidad 39/39 (+3), navegador 955/955. El paquete `site/erp-factory.{js,cjs}` regenerado.
 
+## S180 · Lo que App Review no vio, y lo que se decidió sin preguntar (2026-12-01)
+
+**HTTP/3 apagado en vez de abrir UDP 443.** Caddy anunciaba HTTP/3 y el
+cortafuegos sólo abre TCP. Las dos salidas eran abrir UDP 443 o dejar de
+anunciarlo. **Decisión: dejar de anunciarlo** (`protocols h1 h2`, más
+`Alt-Svc: clear` para que los clientes olviden el anuncio de 30 días). Abrir un
+protocolo nuevo hacia internet es ampliar la superficie; apagar algo que nadie
+ha podido usar nunca no le cambia nada a nadie. Reversible: quitar las dos
+líneas y `sync-server`. Aprobado por el operador en el plan del 1 dic.
+
+**ICMP permitido.** Ninguna documentación de Hetzner que se pudiera consultar
+dice si su cortafuegos con estado deja pasar el ICMP «paquete demasiado grande»
+de una conexión ya admitida. **Decisión: regla explícita** (v4 y v6). Coste: el
+servidor responde a ping, que no enseña nada que 80 y 443 no enseñen ya.
+`ops → allow-icmp --remove` lo deshace. Aprobado en el mismo plan.
+
+**La compuerta prueba iOS 26.5, no iOS 27, y lo dice.** No hay simulador de iOS
+27 en los runners de GitHub. Exigir 27 bloquearía TestFlight sin poder pasar
+nunca; aceptar 26 en silencio sería el mismo engaño que la prueba de julio.
+**Decisión: mínimo 26, aviso en cada ejecución mientras sea < 27.** El día que
+la imagen traiga Xcode 27 la compuerta lo coge sola (elige el runtime más
+nuevo).
+
+**Un gancho de autotest en el binario de la tienda.** `-CaneiSelfTest` recorre
+las pestañas y escribe resultados en Documents. Va también en Release, porque la
+compuerta tiene que juzgar el binario que se sube y no otro. Inerte: un
+argumento de arranque no se puede pasar a una app abierta desde la pantalla de
+inicio; no lee nada que no esté ya en pantalla y nunca inicia sesión.
+
+**La build 17 se hace con sslip.io.** El operador decidió el 1 dic mantener
+sslip.io «por ahora», y pidió una build nueva con los arreglos. Se hace, con esa
+dirección; la prueba de que Apple no llega a ella se le presenta (OBJECTIONS #9)
+antes de reenviar nada a revisión. Cambiar de nombre después es una línea en
+`Config.swift`, `PUBLIC_HOSTNAME` en el servidor y una build más.
+
 ## S181 · Los cafés: una categoría para comidas y un motivo de verdad
 
 Conciliando producción, el operador seleccionó 82 cargos de cafetería

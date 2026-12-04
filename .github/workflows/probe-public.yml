@@ -127,6 +127,84 @@ jobs:
           fi
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Who will resolve this name? (filtering resolvers included)
+        continue-on-error: true
+        run: |
+          # App Review's device never completed a single request to the server
+          # on 8 Oct 2026 (ops/review-visits.sh). One road to that is a resolver
+          # that will not answer for the name at all: company networks run DNS
+          # through security filters, and free wildcard names such as sslip.io
+          # are exactly the kind those filters class as "dynamic DNS". This asks
+          # the public resolvers, plain and filtering, and prints what each one
+          # says. An empty answer or a different address is a network that
+          # cannot reach the ERP by this name.
+          echo "### Resolvers" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          want="$(dig +short A "$HOST" @8.8.8.8 | tail -1)"
+          # A and AAAA both: on an IPv6-only network (App Review's) the device
+          # asks for AAAA, and the network's DNS64 can only synthesise one from
+          # the A record if the AAAA answer is a clean NOERROR with no records.
+          # NXDOMAIN, SERVFAIL or a slow answer there is a name that does not
+          # work on that network while working everywhere else.
+          while read -r ip name; do
+            [ -z "$ip" ] && continue
+            res="$(dig +time=3 +tries=1 A "$HOST" "@$ip" 2>&1 || true)"
+            status="$(printf '%s' "$res" | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -1)"
+            ms="$(printf '%s' "$res" | sed -n 's/.*Query time: \([0-9]*\) msec.*/\1/p' | head -1)"
+            ans="$(printf '%s\n' "$res" | awk '/^;; ANSWER SECTION:/{f=1; next} /^;;/{f=0} f && $4 == "A" {print $5}' | tr '\n' ' ')"
+            res6="$(dig +time=3 +tries=1 AAAA "$HOST" "@$ip" 2>&1 || true)"
+            status6="$(printf '%s' "$res6" | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -1)"
+            ms6="$(printf '%s' "$res6" | sed -n 's/.*Query time: \([0-9]*\) msec.*/\1/p' | head -1)"
+            verdict="same"
+            if [ -z "$status" ]; then verdict="NO ANSWER (timeout)"
+            elif [ "$status" != NOERROR ]; then verdict="REFUSED ($status)"
+            elif [ -z "$ans" ]; then verdict="EMPTY"
+            elif ! printf '%s' "$ans" | grep -qw "$want"; then verdict="DIFFERENT ADDRESS (likely a block page)"
+            fi
+            printf '%-16s %-24s A %-8s %5sms %-16s AAAA %-9s %5sms  %s\n' "$ip" "$name" "${status:--}" "${ms:--}" "${ans:--}" "${status6:-timeout}" "${ms6:--}" "$verdict" | tee -a "$GITHUB_STEP_SUMMARY"
+          done <<'RESOLVERS'
+          8.8.8.8 Google
+          1.1.1.1 Cloudflare
+          1.1.1.2 Cloudflare-malware
+          9.9.9.9 Quad9-threat
+          208.67.222.222 OpenDNS
+          208.67.222.123 OpenDNS-FamilyShield
+          185.228.168.9 CleanBrowsing-Security
+          94.140.14.14 AdGuard
+          8.26.56.26 Comodo-Secure
+          76.76.2.1 ControlD-malware
+          RESOLVERS
+          # And the name's own authoritative servers, asked directly: what a
+          # DNS64 resolver anywhere ends up asking, without any cache between.
+          zone="$(printf '%s' "$HOST" | awk -F. '{print $(NF-1) "." $NF}')"
+          echo "" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "authoritative servers for $zone:" | tee -a "$GITHUB_STEP_SUMMARY"
+          for ns in $(dig +short NS "$zone" @8.8.8.8 | sort); do
+            for t in A AAAA; do
+              r="$(dig +time=3 +tries=1 +norecurse "$t" "$HOST" "@$ns" 2>&1 || true)"
+              s="$(printf '%s' "$r" | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -1)"
+              m="$(printf '%s' "$r" | sed -n 's/.*Query time: \([0-9]*\) msec.*/\1/p' | head -1)"
+              a="$(printf '%s\n' "$r" | awk -v t="$t" '/^;; ANSWER SECTION:/{f=1; next} /^;;/{f=0} f && $4 == t {print $5}' | tr '\n' ' ')"
+              printf '  %-28s %-4s %-9s %5sms %s\n' "$ns" "$t" "${s:-timeout}" "${m:--}" "${a:--}" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          done
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: HTTP/3 must not be advertised while UDP 443 is closed
+        run: |
+          # The firewall opens TCP only (ops/open-web.sh). A server that
+          # advertises HTTP/3 (`alt-svc: h3=…`) tells every client to try a
+          # door that does not open; iOS tries it on its first connection (seen
+          # in the simulator's own network log, 1 Dec 2026). Caddy is told
+          # `protocols h1 h2` in ops/Caddyfile — this keeps it that way.
+          echo "### HTTP/3 advertisement" >> "$GITHUB_STEP_SUMMARY"
+          altsvc="$(curl -sSI --max-time 15 "https://$HOST/api/health" | tr -d '\r' | sed -n 's/^[Aa]lt-[Ss]vc: //p' | head -1)"
+          echo "alt-svc: ${altsvc:-(none)}" | tee -a "$GITHUB_STEP_SUMMARY"
+          if printf '%s' "$altsvc" | grep -q 'h3'; then
+            echo "::error::$HOST advertises HTTP/3 ($altsvc) but the firewall does not open UDP 443."
+            exit 1
+          fi
+
       - name: The four paths
         run: |
           echo "### HTTP" >> "$GITHUB_STEP_SUMMARY"

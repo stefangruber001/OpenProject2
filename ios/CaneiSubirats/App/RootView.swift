@@ -83,7 +83,11 @@ struct RootView: View {
                     .zIndex(19)
             }
         }
-        .onAppear { app.scheduleSplashDismiss() }
+        .onAppear {
+            app.scheduleSplashDismiss()
+            // Only with the `-CaneiSelfTest` launch argument — see SelfTest.
+            SelfTest.startIfRequested(app)
+        }
         // The launch trigger. `onChange` does not fire for the value a view
         // starts with, so without this the very first foreground — the cold
         // launch, the one that matters most — would never ask.

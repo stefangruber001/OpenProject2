@@ -88,3 +88,23 @@ Per mandate §2: logged, reasoned, and then implemented your way.
    date-gated refusal would be better than a memory. I did not build one
    because the date itself is unverified (§15), and a hard stop on a guessed
    date would break invoicing on a day nobody chose.
+
+9. **Keeping `178-105-10-156.sslip.io` as the app's address for App Review.**
+   The operator chose on 1 Dec to keep it "for now". The evidence gathered the
+   same day points the other way: the server's access log shows App Review's
+   device did not complete a single HTTPS request on the review day (8 Oct) —
+   not one from Apple's network, not one from an embedded web view anywhere
+   but Spain — so the blank tabs were the app waiting for a server it could not
+   reach. DNS is not the obstacle (ten public resolvers, filtering ones
+   included, answer correctly, and the empty IPv6 answer DNS64 needs is clean),
+   which leaves the network path: a corporate filter blocking the name's
+   category ("dynamic DNS" is a standard blocked category), or the NAT64
+   translation an IPv4-only address forces on Apple's IPv6-only network. Build
+   17 makes the failure visible and the server no longer advertises HTTP/3 or
+   drops ICMP, but neither changes the address.
+
+   Recommendation: `app.caneisubirats.com`, two records at DreamHost — A
+   `178.105.10.156`, AAAA `2a01:4f8:c013:a577::1` (the server answers on IPv6
+   today: `ops → net-facts`). A company name in an ordinary category, and a
+   direct IPv6 path with no translator. Complied with meanwhile: build 17 uses
+   sslip.io; resubmission waits for the operator's word on the address.
