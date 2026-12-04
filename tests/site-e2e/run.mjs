@@ -3889,6 +3889,44 @@ async function testSupplierBillEntry(browser, base) {
       ok(`AP-01: the payables screen offers a way to record an invoice (${btn.w}×${btn.h})`);
     else bad("AP-01: new-invoice button reachable", JSON.stringify(btn));
 
+    /* «Here there is no option to search» (04/12). The registered supplier
+       invoices were the one document register drawn as a bare table. Now it
+       is the shared list: a bill is found by its number, and by its amount
+       typed the way a person reads it off a bank line — with a comma. */
+    const sbSearch = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const q = document.querySelector("#sbQ");
+      if (!q) return { box: false };
+      const all = document.querySelectorAll("table.mlist tbody tr[data-id]").length;
+      const b = erp.state.bills[erp.state.bills.length - 1];
+      const type = async (t) => {
+        const el = document.querySelector("#sbQ");
+        el.value = t;
+        el.dispatchEvent(new Event("input"));
+        await sleep(300);
+        return [...document.querySelectorAll("table.mlist tbody tr[data-id]")].map(
+          (tr) => tr.dataset.id,
+        );
+      };
+      const byNumber = await type(b.number);
+      const byAmount = await type((b.totalCents / 100).toFixed(2).replace(".", ","));
+      const none = await type("zzz-nada-coincide");
+      await type("");
+      return {
+        box: true,
+        all,
+        byNumber: byNumber.includes(b.id) && byNumber.length < Math.max(2, all + 1),
+        byAmount: byAmount.includes(b.id),
+        none: none.length === 0,
+        still: !!document.querySelector("#sb_new") && !!document.querySelector("#sb_imp"),
+      };
+    });
+    if (sbSearch.box && sbSearch.byNumber && sbSearch.byAmount && sbSearch.none && sbSearch.still)
+      ok(
+        `AP-01: registered supplier invoices can be searched by number and by amount (${sbSearch.all} shown)`,
+      );
+    else bad("AP-01: supplier invoice search", JSON.stringify(sbSearch));
+
     /* PK12-S6b · A BILL WITH NO DOCUMENT SAYS SO. The operator asked why
        «＋ Nueva factura» exists at all when every invoice arrives scanned or
        uploaded. It exists for the ones that do not — a supplier who bills in

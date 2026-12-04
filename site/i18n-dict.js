@@ -6882,6 +6882,10 @@ window.CANEI_DICT = {
       "Registrar facturas emitidas antes de la plataforma está desactivado. Se activa en Configuración › Empresa.",
       "Recording invoices issued before the platform is switched off. It is switched on in Settings › Company.",
     ],
+    [
+      "Buscar por proveedor, número, NIF o importe…",
+      "Search by supplier, number, tax ID or amount…",
+    ],
     // S181 · los cafés: una categoría para comidas y un motivo de verdad.
     ["Comidas y dietas", "Meals and allowances"],
     ["Tique de caja, sin factura", "Till receipt, no invoice"],

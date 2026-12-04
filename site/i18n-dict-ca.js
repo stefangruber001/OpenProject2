@@ -5379,6 +5379,7 @@ window.CANEI_DICT.ca = {
     "Una fila per factura emesa amb l'eina anterior. El client es reconeix pel seu NIF; si no hi és, es dona d'alta amb el nom del full. L'obra pot ser el codi d'una obra de la plataforma, el seu nom en paraules o res. El total mana: l'IVA es comprova contra ell.",
   "Registrar facturas emitidas antes de la plataforma está desactivado. Se activa en Configuración › Empresa.":
     "Registrar factures emeses abans de la plataforma està desactivat. S'activa a Configuració › Empresa.",
+  "Buscar por proveedor, número, NIF o importe…": "Cerca per proveïdor, número, NIF o import…",
   // S181 · los cafés: una categoría para comidas y un motivo de verdad.
   "Comidas y dietas": "Àpats i dietes",
   "Tique de caja, sin factura": "Tiquet de caixa, sense factura",

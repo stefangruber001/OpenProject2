@@ -16859,7 +16859,7 @@
                     amber rule down the row as well as a pill, because the person who
                     needs to know is walking past a screen rather than reading a
                     column. A register that can only style CELLS cannot say that. */
-                 `<tr class="click${cfg.rowClass ? " " + cfg.rowClass(r) : ""}" data-id="${r.id}">${cols
+                 `<tr class="${cfg.onRowClick ? "click" : ""}${cfg.rowClass ? " " + cfg.rowClass(r) : ""}" data-id="${r.id}">${cols
                    .map(
                      (c) =>
                        `<td data-th="${esc(c.label)}"${c.primary ? ' class="k"' : c.num ? ' class="num"' : ""}>${c.html ? c.html(r) : esc(String((c.get ? c.get(r) : "") ?? ""))}</td>`,
@@ -25752,30 +25752,80 @@
           $("#sub").textContent =
             "Facturas de proveedor con base, IVA y retención IRPF según el perfil fiscal. Pagos parciales y un pago para varias facturas.";
           const rows = erp.payables();
-          v.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
-          <span style="flex:1"></span>
-          <button class="btn sm" id="sb_imp" title="Muchas facturas de golpe, sólo la cabecera, para conciliar el banco">⬆ Importar facturas</button>
-          <button class="btn sm" id="sb_new" title="Para una factura que no llega como documento — la mayoría se suben o se fotografían en Documentos">＋ Nueva factura</button></div>
-         <div class="card"><div class="ch"><h3>Facturas de proveedor</h3><span class="tag">pendiente ${eur0(rows.reduce((s, r) => s + Math.max(0, r.outstandingCents), 0))}</span></div>
-         <div class="scroll"><table><thead><tr><th>Proveedor</th><th>Nº factura</th><th class="num">Total</th><th class="num">Pendiente</th><th>Vence</th><th>Asignación</th><th>Estado</th><th></th></tr></thead><tbody>
-         ${rows
-           .map((r) => {
-             const st =
-               {
-                 paid: '<span class="pill g">Pagada</span>',
-                 partPaid: '<span class="pill y">Parcial</span>',
-                 overdue: '<span class="pill r">Vencida</span>',
-                 disputed: '<span class="pill r">En disputa</span>',
-                 registered: '<span class="pill y">Registrada</span>',
-               }[r.status] || r.status;
-             return `<tr><td class="k">${esc(r.supplier)}</td><td>${esc(r.number)}</td><td class="num">${eur(r.totalCents)}</td>
-           <td class="num k">${r.outstandingCents > 0 ? eur(r.outstandingCents) : "—"}</td><td>${fmtD(r.dueDate)}</td>
-           <td>${r.unallocated ? '<span class="pill r">Sin asignar</span>' : '<span class="pill g">Asignada</span>'}</td><td>${st}</td>
-           <td><button class="btn sm" data-billfix="${r.id}">Anular registro</button>
-            ${billDocCell(r.id)}</td></tr>`;
-           })
-           .join("")}
-         </tbody></table></div></div>`;
+          /* SEARCHABLE, like every other register (asked for on 04/12: «here
+             there is no option to search»). It was the one list of documents
+             still drawn as a bare table, and it is the one a reconciliation
+             goes looking in — a supplier, a number off a bank line, an amount.
+             So it is the shared list now: search, pages, export. What a row
+             is found by is written once per row, both ways an amount is
+             typed (476,35 and 476.35), plus the supplier's own reference and
+             tax id, which the bank line quotes more often than our number. */
+          const billById = new Map(erp.state.bills.map((b) => [b.id, b]));
+          const findText = (r) => {
+            const b = billById.get(r.id) || {};
+            const sup =
+              (b.supplierId && erp.state.parties.find((p) => p.id === b.supplierId)) || {};
+            return [
+              r.supplier,
+              r.number,
+              b.supplierDocRef,
+              sup.taxId,
+              eur(r.totalCents),
+              (r.totalCents / 100).toFixed(2),
+              fmtD(r.dueDate),
+            ]
+              .join(" ")
+              .toLowerCase();
+          };
+          const pending = eur0(rows.reduce((s, r) => s + Math.max(0, r.outstandingCents), 0));
+          const STATUS = {
+            paid: '<span class="pill g">Pagada</span>',
+            partPaid: '<span class="pill y">Parcial</span>',
+            overdue: '<span class="pill r">Vencida</span>',
+            disputed: '<span class="pill r">En disputa</span>',
+            registered: '<span class="pill y">Registrada</span>',
+          };
+          renderMasterList(v, {
+            id: "supplierBills",
+            ids: { q: "sbQ" },
+            noNew: true,
+            leading: SB_PENDING_O + pending + SB_PENDING_C + SB_BUTTONS,
+            nounSingular: "factura",
+            nounPlural: "facturas",
+            searchPlaceholder: "Buscar por proveedor, número, NIF o importe…",
+            emptyText: "Ninguna factura coincide con la búsqueda.",
+            exportFile: "facturas-proveedor",
+            exportSheetName: "Facturas de proveedor",
+            // Newest first, as in Ingresos: the bill just registered is the
+            // one being looked for, and with pages it must not land on the last.
+            baseRows: rows
+              .slice()
+              .reverse()
+              .map((r) => ({ ...r, _find: findText(r) })),
+            matches: (r, q) => r._find.includes(q),
+            columns: [
+              { label: "Proveedor", primary: true, get: (r) => r.supplier },
+              { label: "Nº factura", get: (r) => r.number },
+              { label: "Total", num: true, html: (r) => eur(r.totalCents) },
+              {
+                label: "Pendiente",
+                num: true,
+                html: (r) => (r.outstandingCents > 0 ? eur(r.outstandingCents) : "—"),
+              },
+              { label: "Vence", get: (r) => fmtD(r.dueDate) },
+              {
+                label: "Asignación",
+                html: (r) => (r.unallocated ? SB_UNALLOC : SB_ALLOC),
+              },
+              { label: "Estado", html: (r) => STATUS[r.status] || esc(r.status) },
+              {
+                label: "",
+                sheet: () => "",
+                html: (r) =>
+                  `<button class="btn sm" data-billfix="${r.id}">Anular registro</button> ${billDocCell(r.id)}`,
+              },
+            ],
+          });
           $("#sb_new").onclick = () => billDrawer(null);
           $("#sb_imp").onclick = () => billImportDrawer({ onDone: () => render() });
           v.querySelectorAll("[data-billfix]").forEach(
@@ -33434,6 +33484,15 @@
         if (r.projectId) return erp.project(r.projectId).code;
         return r.projectRef || "—";
       }
+      /* Gastos › Facturas registradas: the screen's own controls, handed to
+         the shared list's `leading` slot. Flat declarations for the source
+         audit, which reads the gap between one tag and the next as a sentence. */
+      const SB_PENDING_O = '<span class="tag"><span>Pendiente</span> <b>';
+      const SB_PENDING_C = "</b></span>";
+      const SB_BUTTONS =
+        '<span style="flex:1"></span><button class="btn sm" id="sb_imp" title="Muchas facturas de golpe, sólo la cabecera, para conciliar el banco">⬆ Importar facturas</button><button class="btn sm" id="sb_new" title="Para una factura que no llega como documento — la mayoría se suben o se fotografían en Documentos">＋ Nueva factura</button>';
+      const SB_UNALLOC = '<span class="pill r">Sin asignar</span>';
+      const SB_ALLOC = '<span class="pill g">Asignada</span>';
       const RC_PRIOR_BTN = '<button class="btn sm" id="rcPrior">＋ Factura anterior</button>';
       const XI_NEW = "__new";
       const XI_NEW_OPT = '<option value="__new">— Cliente nuevo (nombre y NIF) —</option>';
