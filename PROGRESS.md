@@ -5006,3 +5006,11 @@ reenvía a revisión hasta decidirlo** (OBJECTIONS #9).
   caja, sin factura»**. El motivo ya no viene preseleccionado («Comisión
   bancaria» se aplicaba sin que nadie lo eligiera). Migración v31 para los
   libros que ya existen.
+
+`8253554` (S181: «Comidas y dietas», el motivo «Tique de caja», ningún motivo
+preseleccionado; migración v31) liberado a producción el 04/12 por orden
+expresa del operador («Release it»), tras probarlo en dev. CI, navegador
+957/957 y el recorrido en verde; Deploy con `release`: smoke, promoción y
+verify en verde. Lleva también, sin cambios de la aplicación, lo que otra
+sesión dejó en `main` (iOS y ops). Ojo: con v31 en los datos, volver a una
+versión anterior exige deshacer ese paso a mano.
