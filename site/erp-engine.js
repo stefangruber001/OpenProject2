@@ -1093,6 +1093,17 @@
          asignar»; `unallocatedSummary` (FIN-04) already quantifies them. None
          of that was removed when the rule arrived — only the door was shut. */
       requireCostDestination: true,
+      /* THE CATCH-UP DOOR. Recording a sales invoice another tool issued, before
+         this one existed, is how a company moving in brings its open receipts
+         with it — and it is a migration, not a way of working: once the old
+         jobs are collected, every invoice is issued here and a second door for
+         them is only a way round the numbering. So the company switches it off
+         when the catch-up is over, and then nothing records one any more — not
+         the form, not the bank screen, not the spreadsheet import. What was
+         recorded stays: switching off closes the door, it erases nothing.
+         Default TRUE because the workspaces that existed before the switch
+         already had the door open, and closing it on them would be a surprise. */
+      allowPriorInvoices: true,
 
       /* --- free text printed under every document --- */
       legalFooter: "",
@@ -2296,6 +2307,15 @@
     requireCostDestination() {
       const c = this.state.config;
       return !(c && c.requireCostDestination === false);
+    }
+    /**
+     * May an invoice issued before the platform still be recorded? Default
+     * TRUE — see `allowPriorInvoices` in the blank config for why that default
+     * and why it is meant to be switched off.
+     */
+    allowPriorInvoices() {
+      const c = this.state.config;
+      return !(c && c.allowPriorInvoices === false);
     }
     /**
      * The company's own record, or a refusal naming what is missing.
@@ -8409,22 +8429,33 @@
      */
     registerExternalInvoice(d, user) {
       const data = d || {};
+      /* THE DOOR IS THE COMPANY'S TO CLOSE (`allowPriorInvoices`). Asked here,
+         not only on the screens, so the bank panel and the spreadsheet import
+         cannot keep a door open the settings say is shut. */
+      if (!this.allowPriorInvoices())
+        throw new Error(
+          "Recording invoices issued before the platform is switched off in the company settings",
+        );
       const number = String(data.number || "").trim();
       if (!number) throw new Error("A recorded invoice needs the number it was issued under");
       if (this.state.invoices.some((x) => x.number === number))
         throw new Error("That invoice number is already in the register: " + number);
-      if (!data.partyId) throw new Error("A recorded invoice needs a customer");
-      /* AND ITS JOB. Every invoice this system issues carries one — `issueInvoice`
-         reads the project it is billing — so nothing downstream was ever written
-         to cope with a null, and the register crashed on the first one: its own
-         search maps `project(r.projectId).code`. Recording one is done SO THAT a
-         job has its history, which makes the job the point rather than an extra
-         field. Requiring it keeps the invariant the whole screen already assumes
-         instead of making five call sites tolerate a case nobody asked for. */
-      if (!data.projectId) throw new Error("A recorded invoice needs the job it belongs to");
-      // Existence, not just presence: an id that resolves to nothing crashes
-      // the register exactly as a null did. `project()` throws by name.
-      this.project(data.projectId);
+      /* THE JOB IS OPTIONAL. It used to be required, on the argument that a
+         recording is done so a job has its history. Then the catch-up met the
+         bank: receipts for jobs that started — and in most cases finished —
+         before the platform, which nobody is going to load as projects just to
+         hang one invoice on. So an invoice may name a job that exists, or say
+         in words which one it was (`projectRef`), or neither. Every reader of
+         the register shows a dash, or those words, where the code would be. */
+      const projectId = data.projectId || null;
+      // Existence, not just presence: an id that resolves to nothing would be
+      // a job nobody can open. `project()` throws by name.
+      if (projectId) this.project(projectId);
+      const projectRef = projectId
+        ? ""
+        : String(data.projectRef || "")
+            .trim()
+            .slice(0, 120);
       if (!data.date) throw new Error("A recorded invoice needs the date it was issued");
       if (data.date > this.state.today) throw new Error("An invoice cannot be dated in the future");
       /* AND IT CANNOT LAND IN A PERIOD THE ADVISER ALREADY HAS. Every other way
@@ -8442,7 +8473,15 @@
         if (sent.length && !sent[sent.length - 1].reopened)
           throw new Error("That period has already gone to the adviser: reopen " + q + " first");
       }
-      this._requireComplete(data.partyId, "invoice");
+      /* THE CUSTOMER: WHO THE PAPER NAMES, NOTHING MORE. Issuing a document
+         asks for the whole fiscal file — address, phone — because the
+         document will print them. This one is never printed: the paper exists,
+         and what the books need from it is who and under which tax id. So a
+         customer already on file must carry a valid tax id, and a new one is
+         created from exactly those two fields (`newCustomer`) — or, when that
+         tax id is already on file, the record holding it is used instead of a
+         second one. Nothing is created until every other check has passed. */
+      const cust = this._priorInvoiceCustomer(data);
       const baseCents = cents(data.baseCents);
       if (!(baseCents > 0)) throw new Error("A recorded invoice needs its taxable base");
       const vatCents = cents(data.vatCents);
@@ -8470,10 +8509,11 @@
         number,
         kind: data.kind === "creditNote" ? "creditNote" : "progress",
         date: data.date,
-        partyId: data.partyId,
+        partyId: null, // set below, once the figures have been accepted
         taxTreatment: data.taxTreatment || "standard",
         taxJustification: data.taxJustification || "",
-        projectId: data.projectId,
+        projectId,
+        projectRef,
         budgetNumber: data.budgetNumber || null,
         worksAddress: data.worksAddress || "",
         lines: Array.isArray(data.lines) && data.lines.length ? clone(data.lines) : [],
@@ -8495,11 +8535,94 @@
         changeId: null,
         immutable: true,
         docRef: null,
+        /* The paper itself, when somebody attached it: a stored file to LOOK
+           at, never `docRef` — that one means "this system can print it",
+           and it cannot. */
+        paperDoc: data.paperDoc && data.paperDoc.storageKey ? clone(data.paperDoc) : null,
         note: data.note || "",
       };
+      if (cust.party && !(cust.party.roles || []).includes("customer"))
+        cust.party.roles = (cust.party.roles || []).concat("customer"); // it was invoiced: it is one
+      rec.partyId = cust.party ? cust.party.id : this.addParty(cust.create, user).id;
       this.state.invoices.push(rec);
       this._log(user, "registerExternalInvoice", rec.number + " " + rec.totalCents);
       return rec;
+    }
+
+    /**
+     * Record an earlier invoice FROM the receipt that pays it, and reconcile
+     * the two in the same step.
+     *
+     * The bank is where the catch-up finds these: a transfer in, quoting
+     * «FACTURA 52/26», and nothing in the register for it to explain. Doing
+     * it in two steps — record, then come back and reconcile — is two chances
+     * to stop halfway, and halfway is an invoice that reads as unpaid next to
+     * a receipt that reads as unexplained.
+     *
+     * Everything the reconciliation would refuse is checked BEFORE anything is
+     * written, and should the match still refuse, the record is taken out
+     * again: either both happen or neither does. The receipt pays at most the
+     * invoice's total; whatever is left of either is the same question the
+     * panel asks of any other match.
+     */
+    registerExternalInvoiceForMovement(d, movId, user) {
+      const m = this.state.movements.find((x) => x.id === movId);
+      if (!m) throw new Error("Movement not found");
+      if (!(m.amountCents > 0)) throw new Error("Only money coming in can pay an issued invoice");
+      if (m.status !== "unallocated" || m.matched || (m.allocations || []).length || m.unbacked)
+        throw new Error("That movement is already explained — undo that first");
+      if (this.bankPeriodClosed(m.accountingDate))
+        throw new Error("That movement is in a closed period");
+      const partiesBefore = this.state.parties.length;
+      const rec = this.registerExternalInvoice(d, user);
+      try {
+        this.matchMovementSplit(
+          movId,
+          [{ invoiceId: rec.id, amountCents: Math.min(rec.totalCents, cents(m.amountCents)) }],
+          user,
+        );
+      } catch (e) {
+        this.state.invoices = this.state.invoices.filter((x) => x.id !== rec.id);
+        if (this.state.parties.length > partiesBefore)
+          this.state.parties = this.state.parties.slice(0, partiesBefore);
+        throw e;
+      }
+      return rec;
+    }
+
+    /**
+     * Who an earlier invoice was issued to, resolved WITHOUT side effects:
+     * `{ party }` for a record already on file, `{ create }` for the fields of
+     * one to add. The caller adds it only once everything else has passed, so
+     * a refused recording never leaves a customer behind.
+     */
+    _priorInvoiceCustomer(data) {
+      if (data.partyId) {
+        const p = this.party(data.partyId); // throws on an unknown id
+        if (!validTaxId(p.taxId))
+          throw new Error(
+            "The customer " + p.name + " has no valid tax id on file: add it to their record first",
+          );
+        return { party: p };
+      }
+      const nc = data.newCustomer || {};
+      const name = String(nc.name || "").trim();
+      const taxId = normTaxId(nc.taxId);
+      if (!name || !taxId)
+        throw new Error("A recorded invoice needs its customer: name and tax id");
+      if (!validTaxId(taxId)) throw new Error("NIF/CIF no válido — " + taxIdReason(taxId));
+      const held = this.state.parties.find((x) => x.active && normTaxId(x.taxId) === taxId);
+      if (held) return { party: held };
+      const kind = taxIdKind(taxId);
+      return {
+        create: {
+          roles: ["customer"],
+          name,
+          taxId,
+          partyType: kind === "cif" || kind === "vat" ? "company" : "individual",
+          sourceSystem: "factura anterior",
+        },
+      };
     }
 
     /**
@@ -9111,6 +9234,8 @@
           party: this.party(i.partyId).name,
           contact: this.party(i.partyId).mobile || this.party(i.partyId).email,
           projectId: i.projectId,
+          // An earlier invoice may name its job only in words (`projectRef`).
+          projectRef: i.projectRef || "",
           totalCents: i.totalCents,
           outstandingCents: out,
           dueDate: i.dueDate,

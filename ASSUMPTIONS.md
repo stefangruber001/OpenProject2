@@ -12998,3 +12998,55 @@ una comisión del banco.
   tocar lo que el dueño ya hizo; dos pasadas, el mismo resultado.
 
 Migraciones 159/159 (+5), y cuatro comprobaciones en el navegador.
+
+## S182 · Facturas emitidas antes de la plataforma: tres entradas y un interruptor (2026-12-04)
+
+Conciliando el T4, aparecen cobros de facturas emitidas con la herramienta
+anterior de obras que nunca se cargaron («FACTURA 52/26», «PELAZ 59-2026»).
+El registro de «factura anterior» existía, pero exigía una obra de la
+plataforma y la ficha fiscal completa del cliente. El operador aprobó tres
+entradas — el botón de Ingresos con el formulario nuevo, «＋ Factura anterior»
+en el panel de un cobro sin explicar, y «⬆ Importar facturas emitidas
+anteriores» desde una hoja — y pidió una casilla en Configuración «porque esto
+no será para siempre».
+
+**Decisiones:**
+
+- **La obra es opcional.** Puede ser una obra de la plataforma, su nombre en
+  palabras (`projectRef`, hasta 120 caracteres) o nada. Antes se exigía para no
+  dejar lectores con una obra nula; revisados todos, sólo el registro de
+  facturas (búsqueda y columna «Obra») la desreferenciaba sin comprobar, y ahora
+  enseña las palabras o «—». El paquete de la gestoría no lee la obra.
+- **El cliente: nombre y NIF válido, nada más.** La factura ya existe y no se
+  imprime, así que no hace falta su dirección ni su teléfono. Un cliente ya en
+  el fichero tiene que tener un NIF válido (si no, se pide que se añada); uno
+  nuevo se crea con esos dos datos. **Si el NIF ya está en el fichero se usa
+  ese registro** en vez de crear otro, y se le añade el rol de cliente si no lo
+  tenía. Nada se crea hasta que todo lo demás ha pasado.
+- **Desde el banco, registrar y conciliar es un solo paso**
+  (`registerExternalInvoiceForMovement`): se comprueba el cobro antes de
+  escribir (entrada de dinero, sin explicar, periodo abierto) y, si la
+  conciliación aun así falla, se retira la factura y el cliente creado. El cobro
+  paga como mucho el total de la factura. El formulario llega con el importe, el
+  número que cite el concepto y el cliente cuyo nombre aparezca en la línea; si
+  no hay ninguno, «Cliente nuevo» con el nombre del banco. **La fecha llega con
+  la del cobro** y un aviso para cambiarla por la de la factura: es la única
+  que hay, y el IVA cae en el trimestre de la fecha que se deje.
+- **La hoja** (`site/erp-prior-invoice-import.js`) sigue el camino de la de
+  proveedores: leer, planear, aplicar; cada fila pasa por la misma puerta del
+  motor. El total manda: la cuota es total − base + retención; si la hoja trae
+  el IVA %, tiene que dar esa cuota al céntimo; si no, se busca el único tipo de
+  la empresa que la da, y si no hay uno solo la fila no entra.
+- **El interruptor** `allowPriorInvoices`, en Configuración › Empresa,
+  **marcado por defecto** (incluidos los libros guardados antes, que ya tenían
+  la puerta abierta). Desmarcado: las tres entradas desaparecen y el motor
+  refusa registrar ninguna por cualquier vía. **Lo ya registrado se queda**:
+  visible, conciliable, en el paquete, y se puede quitar un registro mal
+  tecleado. Sin migración: un ajuste que falta se lee como marcado.
+- **El PDF del papel**, opcional, se guarda como `paperDoc` (para verlo), nunca
+  como `docRef`, que significa «esto lo puede imprimir el sistema».
+- Los campos son los de la propuesta enviada a Diorka; si cambia alguno, es un
+  ajuste pequeño.
+
+Numeración 67/67 (+11), hoja de anteriores 25/25 (nueva, en CI), y tres
+comprobaciones nuevas en el navegador.

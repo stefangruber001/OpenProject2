@@ -5509,6 +5509,7 @@
          Va después de la de proveedores porque la necesita: cada fila casa con
          su proveedor por el NIF, y su retención sale de la ficha. -->
     <script src="erp-bill-import.js"></script>
+    <script src="erp-prior-invoice-import.js"></script>
     <!-- The PDF sibling of erp-import.js — same bank, the other export shape.
      Depends on ErpImport for toCents/toIsoDate (loaded just above) and, only
      once a .pdf is actually chosen, on ErpOcr.loadPdfjs() (below) for pdf.js
@@ -14945,6 +14946,11 @@
              </div>`;
           })
           .join("");
+        /* A receipt nothing explains may be paying an invoice issued before
+           the platform: recorded from here, it is reconciled in the same step.
+           Only while the company keeps that door open (`allowPriorInvoices`). */
+        const priorBtn =
+          !closed && m.amountCents > 0 && erp.allowPriorInvoices() ? RC_PRIOR_BTN : "";
         const db = openDrawer("Conciliar movimiento");
         db.innerHTML = `
          <div class="card" style="margin:0 0 12px"><div class="daylist" style="padding:10px 14px">
@@ -14984,7 +14990,7 @@
 
          <div class="card" style="margin:0 0 12px"><div class="ch"><h3>Candidatos</h3><span class="tag">${candidates.length}</span>
            <span style="flex:1"></span>
-           ${closed ? "" : `<button class="btn sm" id="rcAdd">${m.amountCents < 0 ? "Ir a Gastos" : "＋ Nueva factura"}</button>`}</div>
+           ${closed ? "" : `<button class="btn sm" id="rcAdd">${m.amountCents < 0 ? "Ir a Gastos" : "＋ Nueva factura"}</button>`}${priorBtn}</div>
           <div style="padding:10px 14px 0">
            <input id="rcCandQ" placeholder="Buscar documento por número, quién o importe…" value="${esc(rcCandQ)}"
              style="width:100%;font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--line);border-radius: 0;background:var(--paper);color:var(--ink)">
@@ -15208,6 +15214,8 @@
             }, "Movimiento clasificado");
         const att = $("#rcAttach");
         if (att) att.onclick = () => receiptDrawer(m.id);
+        const prior = $("#rcPrior");
+        if (prior) prior.onclick = () => externalInvoiceDrawer({ movement: m });
         const unb = $("#rcUnbacked");
         if (unb)
           unb.onclick = () => {
@@ -25663,13 +25671,15 @@
           ).join("")}
          </div>
          <div id="invList"></div>
-         ${EXT_INV_ROW}
+         ${erp.allowPriorInvoices() ? EXT_INV_ROW : ""}
          <div class="card"><div class="ch"><h3>Recibos emitidos</h3><span class="tag">${erp.state.receipts.length}</span></div><div class="scroll"><table><tbody>
          ${erp.state.receipts.map((r) => `<tr><td class="k">${r.number}</td><td>${esc(erp.party(r.partyId).name)}</td><td class="num">${eur(r.amountCents)}</td><td>${r.method === "cash" ? "Efectivo" : "Transferencia"}</td><td>${fmtD(r.date)}</td></tr>`).join("") || '<tr><td><div class="empty">Sin recibos.</div></td></tr>'}
          </tbody></table></div></div>`;
 
           const extAdd = $("#invExtAdd");
           if (extAdd) extAdd.onclick = () => externalInvoiceDrawer();
+          const extImp = $("#invExtImp");
+          if (extImp) extImp.onclick = () => priorInvoiceImportDrawer();
           renderMasterList($("#invList"), {
             // PK6-A: this list was `noNew: true` — a register of invoices with
             // no way to write one. The engine could all along.
@@ -25694,15 +25704,11 @@
               .slice()
               .reverse()
               .map((r) => ({ ...r, id: r.number })),
-            matches: (r, q) =>
-              [r.number, r.party, erp.project(r.projectId).code]
-                .join(" ")
-                .toLowerCase()
-                .includes(q),
+            matches: (r, q) => [r.number, r.party, invObra(r)].join(" ").toLowerCase().includes(q),
             columns: [
               { label: "Número", primary: true, get: (r) => r.number },
               { label: "Cliente", get: (r) => r.party },
-              { label: "Obra", get: (r) => erp.project(r.projectId).code },
+              { label: "Obra", get: (r) => invObra(r) },
               { label: "Total", html: (r) => eur(r.totalCents) },
               // Balance and Days, the doc's own two columns. A settled invoice shows a
               // dash rather than 0,00 € — nothing is owed, and a zero in a money
@@ -26717,6 +26723,8 @@
           <div class="daylist">
             <div class="it"><label><input type="checkbox" id="co_reqdest"${erp.requireCostDestination() ? " checked" : ""}> Exigir que cada factura diga a dónde va (obra o gasto general)</label></div>
             <div class="it" style="color:var(--muted)">Déjalo marcado: es la regla. Desmarcarlo permite registrar la factura sin decir todavía a dónde va, para poder conciliar el banco hoy y repartir después. Las facturas sin asignar salen en rojo como «Sin asignar» en la lista de facturas de proveedor.</div>
+            <div class="it"><label><input type="checkbox" id="co_prior"${erp.allowPriorInvoices() ? " checked" : ""}> Permitir registrar facturas emitidas antes de la plataforma</label></div>
+            <div class="it" style="color:var(--muted)">Es temporal, para el periodo de puesta al día: deja registrar facturas emitidas con la herramienta anterior —a mano, desde un cobro del banco o importándolas de una hoja— para poder conciliar su cobro. Desmárcalo cuando esté al día: desaparecen las tres entradas y no se puede registrar ninguna más. Las ya registradas se quedan como están.</div>
             <div class="it"><label><input type="checkbox" id="co_reqsub"${erp.requireCostSubpartida() ? " checked" : ""}> Exigir partida y subpartida en cada coste de obra</label></div>
             <div class="it" style="color:var(--muted)">Déjalo marcado: es la regla. Desmarcarlo permite registrar una factura contra la obra sin decir todavía en qué partida va — sirve para ponerse al día con la conciliación bancaria sin frenarla. Mientras está desmarcado el total de la obra y la conciliación son correctos, y la comparación por partidas queda incompleta: lo no repartido aparece como «Sin partida», y la columna «Sin repartir» del registro dice cuánto queda. Vuelve a marcarlo cuando esté al día.</div>
           </div></div>
@@ -26868,6 +26876,7 @@
              rule the operator just turned off. */
           patch.requireCostSubpartida = !!$("#co_reqsub").checked;
           patch.requireCostDestination = !!$("#co_reqdest").checked;
+          patch.allowPriorInvoices = !!$("#co_prior").checked;
           mutate(() => {
             erp.configureEntity(patch);
             companyLogo = null;
@@ -33418,9 +33427,83 @@
          Flat declarations: the source audit reads the gap between one tag and
          the next as a sentence. */
       const EXT_INV_ROW =
-        '<div class="card"><div class="ch"><h3>Facturas anteriores a la plataforma</h3></div><div class="daylist"><div class="it"><span>Obras que empezaron antes: la factura ya emitida se registra aquí para que la obra tenga su historial completo. No se vuelve a emitir ni se reimprime.</span><span style="flex:1"></span><button class="btn sm" id="invExtAdd">Registrar factura anterior</button></div></div></div>';
+        '<div class="card"><div class="ch"><h3>Facturas anteriores a la plataforma</h3></div><div class="daylist"><div class="it"><span>Facturas emitidas antes de la plataforma, de obras que estén o no cargadas: se registran aquí para poder conciliar su cobro. No se vuelven a emitir ni se reimprimen.</span><span style="flex:1"></span><button class="btn sm" id="invExtAdd">Registrar factura anterior</button><button class="btn sm" id="invExtImp">⬆ Importar facturas emitidas anteriores</button></div></div></div>';
+      /* The job column of the register: the code when the invoice names a job
+         on file, the words when an earlier invoice could only describe it. */
+      function invObra(r) {
+        if (r.projectId) return erp.project(r.projectId).code;
+        return r.projectRef || "—";
+      }
+      const RC_PRIOR_BTN = '<button class="btn sm" id="rcPrior">＋ Factura anterior</button>';
+      const XI_NEW = "__new";
+      const XI_NEW_OPT = '<option value="__new">— Cliente nuevo (nombre y NIF) —</option>';
+      const XI_NOPROJ_OPT = '<option value="">— No está en la plataforma —</option>';
+      const XI_DATE_HINT =
+        '<div class="sub">Es la fecha del cobro en el banco: cámbiala por la de la factura.</div>';
+      const XI_MOV_O =
+        '<div class="card"><div class="ch"><h3>Cobro que paga esta factura</h3></div><div class="daylist"><div class="it">';
+      const XI_MOV_NOTE =
+        '<div class="it" style="color:var(--muted)">Al registrarla, este cobro queda conciliado con ella en el mismo paso.</div>';
+      const XI_MOV_C = "</div></div>";
+      const XI_SAVE = '<button class="btn primary" id="xi_save">Registrar</button>';
+      const XI_SAVE_REC = '<button class="btn primary" id="xi_save">Registrar y conciliar</button>';
 
-      function externalInvoiceDrawer() {
+      /* What the bank line says, folded so «PELAZ» finds «Marta Pélaz». */
+      const xiFold = (s) =>
+        String(s || "")
+          .toUpperCase()
+          .normalize("NFD")
+          .replace(/[̀-ͯ]/g, "")
+          .replace(/[^A-Z0-9]+/g, " ")
+          .trim();
+      /* THE NUMBER THE TRANSFER QUOTES, when it quotes one: «FACTURA 52/26»,
+         «FRA. 60/2026», «PELAZ 59-2026», «FACTURA 70 2026». A suggestion to
+         check against the paper, never a reading the screen insists on. */
+      function xiNumberFrom(text) {
+        const t = String(text || "").toUpperCase();
+        const kw =
+          /(?:FACTURA|FACT|FRA|FAC)[\s.:ºNO-]*(\d{1,5}(?:\s?[/-]\s?\d{2,4}|\s\d{4})?)/.exec(t);
+        const any = kw || /\b(\d{1,4}[/-](?:20)?\d{2})\b/.exec(t);
+        return any ? any[1].replace(/\s*([/-])\s*/, "$1").replace(/\s+/, "/") : "";
+      }
+      /* WHO PAID, as the bank wrote it: the counterparty when the statement
+         has one, otherwise the concept without its «TRANSFERENCIA DE». */
+      function xiPayerFrom(m) {
+        if (m.counterparty) return m.counterparty.trim();
+        return String(m.concept || "")
+          .replace(
+            /^\s*(?:TRANSF(?:ERENCIA)?\.?\s+(?:A\s+FAVOR\s+)?DE\s+|TRANSF(?:ERENCIA)?\.?\s+)/i,
+            "",
+          )
+          .replace(/\s+(?:FACTURA|FACT|FRA|FAC)\b.*$/i, "")
+          .replace(/\s+\d.*$/, "")
+          .trim();
+      }
+      /* The customer already on file whose name the line carries — the
+         longest such name, so «PELAZ RENOVA» beats «PELAZ». */
+      function xiCustomerFrom(m, parties) {
+        const hay = " " + xiFold([m.counterparty, m.concept, m.observations].join(" ")) + " ";
+        let best = null;
+        for (const p of parties) {
+          const n = xiFold(p.name);
+          if (n.length < 4) continue;
+          const tax = xiFold(p.taxId).replace(/ /g, "");
+          if (hay.includes(" " + n + " ") || (tax && hay.replace(/ /g, "").includes(tax)))
+            if (!best || n.length > xiFold(best.name).length) best = p;
+        }
+        return best;
+      }
+
+      /**
+       * Record an invoice issued before the platform. With `opts.movement`,
+       * opened from the receipt that pays it: pre-filled from what the bank
+       * line says, and saving records it AND reconciles that receipt in one
+       * engine call (`registerExternalInvoiceForMovement`), so there is no
+       * state in which one happened and the other did not.
+       */
+      function externalInvoiceDrawer(opts) {
+        const o = opts || {};
+        const m = o.movement || null;
         const parties = erp.state.parties
           .filter((x) => x.active && (x.roles || []).includes("customer"))
           .slice()
@@ -33428,15 +33511,28 @@
         const projects = erp.state.projects
           .slice()
           .sort((a, b) => String(a.code || "").localeCompare(String(b.code || "")));
+        const guess = m ? xiCustomerFrom(m, parties) : null;
+        const pick = guess ? guess.id : m || !parties.length ? XI_NEW : parties[0].id;
+        const movCard = m
+          ? XI_MOV_O +
+            `<span style="color:var(--muted)">${fmtD(m.accountingDate)}</span><span class="k" style="flex:1;margin:0 8px">${movLine(m)}</span><b>${eur(m.amountCents)}</b></div>` +
+            XI_MOV_NOTE +
+            XI_MOV_C
+          : "";
+        const dateHint = m ? XI_DATE_HINT : "";
         const db = openDrawer("Registrar factura anterior");
         db.innerHTML = `
          <div class="card"><div class="daylist"><div class="it"><span>El documento original no se toca: aquí sólo se anota lo que ya se emitió, con su número y su fecha.</span></div></div></div>
+         ${movCard}
          <div class="card"><div class="fgrid" style="padding:10px 12px 12px">
           <div class="field"><label>Número, tal cual está en el papel</label><input id="xi_num" placeholder="53/26"></div>
-          <div class="field"><label>Fecha de emisión</label><input id="xi_date" type="date" max="${esc(erp.today)}"></div>
+          <div class="field"><label>Fecha de emisión</label><input id="xi_date" type="date" max="${esc(erp.today)}">${dateHint}</div>
           <div class="field"><label>Vencimiento</label><input id="xi_due" type="date"></div>
-          <div class="field full"><label>Cliente</label><select id="xi_party">${parties.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select></div>
-          <div class="field full"><label>Obra</label><select id="xi_proj">${projects.map((x) => `<option value="${esc(x.id)}">${esc(x.code)} · ${esc(x.name || "")}</option>`).join("")}</select></div>
+          <div class="field full"><label>Cliente</label><select id="xi_party">${XI_NEW_OPT}${parties.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select></div>
+          <div class="field" data-xinew><label>Nombre del cliente</label><input id="xi_pname"></div>
+          <div class="field" data-xinew><label>NIF / CIF del cliente</label><input id="xi_ptax"></div>
+          <div class="field full"><label>Obra</label><select id="xi_proj">${XI_NOPROJ_OPT}${projects.map((x) => `<option value="${esc(x.id)}">${esc(x.code)} · ${esc(x.name || "")}</option>`).join("")}</select></div>
+          <div class="field full" data-xiref><label>Obra, tal como se llamaba (opcional)</label><input id="xi_pref" placeholder="Reforma baño, calle…"></div>
           <div class="field full"><label>Concepto</label><input id="xi_desc"></div>
           <div class="field"><label>Base imponible (€)</label><input id="xi_base" type="number" step="0.01" min="0"></div>
           <div class="field"><label>IVA (%)</label>${INV_VAT_SEL_O}${vatOptions(1000)}${VAT_SEL_C}</div>
@@ -33444,13 +33540,35 @@
           <div class="field"><label>Retención IRPF (€)</label><input id="xi_irpf" type="number" step="0.01" min="0" value="0"></div>
           <div class="field"><label>Total (€)</label><input id="xi_total" type="number" step="0.01" min="0"></div>
           <div class="field full"><label>IBAN donde se cobró</label><input id="xi_iban" placeholder="ES.."></div>
-         </div></div>
-         <div class="card"><div class="daylist"><div class="it" id="xi_warn"><span></span></div></div></div>`;
-        drawerFoot('<button class="btn primary" id="xi_save">Registrar</button>');
+          <div class="field full"><label>PDF de la factura (opcional)</label><div id="xi_file"></div></div>
+         </div></div>`;
+        drawerFoot(m ? XI_SAVE_REC : XI_SAVE);
+        $("#xi_party").value = pick;
+        const showNew = () =>
+          db
+            .querySelectorAll("[data-xinew]")
+            .forEach((el) => (el.style.display = $("#xi_party").value === XI_NEW ? "" : "none"));
+        const showRef = () =>
+          db
+            .querySelectorAll("[data-xiref]")
+            .forEach((el) => (el.style.display = $("#xi_proj").value ? "none" : ""));
+        $("#xi_party").onchange = showNew;
+        $("#xi_proj").onchange = showRef;
+        showNew();
+        showRef();
+        let paper = null;
+        evidenceField($("#xi_file"), {
+          value: null,
+          prefix: "inv",
+          hint: "La factura tal como se emitió, para tenerla a mano. No se reimprime.",
+          onChange: (rec) => (paper = rec || null),
+        });
         /* The figures are SUGGESTED here and CHECKED by the engine. Typing the
            base and picking the rate fills the cuota and the total, but both
            stay editable: the paper is the authority, and a cent of rounding
-           somewhere else is not something this screen gets to overrule. */
+           somewhere else is not something this screen gets to overrule.
+           From a receipt it runs the other way: the money is what is known,
+           so the total starts there and the base is worked back from it. */
         const num = (id) => Math.round((+$(id).value || 0) * 100);
         const recalc = () => {
           const base = num("#xi_base");
@@ -33459,31 +33577,201 @@
           $("#xi_total").value = ((base + num("#xi_vat") - num("#xi_irpf")) / 100).toFixed(2);
         };
         $("#xi_base").oninput = recalc;
-        $("#inv_vat").onchange = recalc;
+        $("#inv_vat").onchange = () => (m && !num("#xi_base") ? fromTotal() : recalc());
         $("#xi_irpf").oninput = recalc;
+        const fromTotal = () => {
+          const total = num("#xi_total");
+          const bp = +$("#inv_vat").value || 0;
+          const base = Math.round((total * 10000) / (10000 + bp));
+          $("#xi_base").value = (base / 100).toFixed(2);
+          $("#xi_vat").value = ((total - base) / 100).toFixed(2);
+        };
+        if (m) {
+          const text = [m.concept, m.reference, m.observations].join(" ");
+          $("#xi_num").value = xiNumberFrom(text);
+          $("#xi_date").value = m.accountingDate;
+          $("#xi_total").value = (m.amountCents / 100).toFixed(2);
+          if (!guess) $("#xi_pname").value = xiPayerFrom(m);
+          fromTotal();
+        }
         $("#xi_save").onclick = async () => {
+          const isNew = $("#xi_party").value === XI_NEW;
+          const d = {
+            number: $("#xi_num").value.trim(),
+            date: $("#xi_date").value,
+            dueDate: $("#xi_due").value || $("#xi_date").value,
+            partyId: isNew ? null : $("#xi_party").value,
+            newCustomer: isNew
+              ? { name: $("#xi_pname").value.trim(), taxId: $("#xi_ptax").value.trim() }
+              : null,
+            projectId: $("#xi_proj").value || null,
+            projectRef: $("#xi_proj").value ? "" : $("#xi_pref").value.trim(),
+            baseCents: num("#xi_base"),
+            vatBp: +$("#inv_vat").value || 0,
+            vatCents: num("#xi_vat"),
+            irpfCents: num("#xi_irpf"),
+            totalCents: num("#xi_total"),
+            iban: $("#xi_iban").value.trim(),
+            paperDoc: paper,
+            lines: $("#xi_desc").value.trim()
+              ? [{ concept: $("#xi_desc").value.trim(), amountCents: num("#xi_base") }]
+              : [],
+          };
+          /* Said here, in the operator's words, before the engine is asked:
+             its refusals are the backstop, and they are written for the log. */
+          if (!d.number) return say("Falta el número de la factura.");
+          if (!d.date) return say("Falta la fecha de emisión.");
+          if (isNew && !(d.newCustomer.name && d.newCustomer.taxId))
+            return say("Para un cliente nuevo hacen falta su nombre y su NIF.");
+          if (!(d.baseCents > 0)) return say("Falta la base imponible.");
+          if (d.baseCents + d.vatCents - d.irpfCents !== d.totalCents)
+            return say("Base + IVA − retención no da el total. Revísalo con la factura.");
+          await mutateNow(
+            () => {
+              if (m) erp.registerExternalInvoiceForMovement(d, m.id, "backoffice");
+              else erp.registerExternalInvoice(d, "backoffice");
+              closeDrawer();
+            },
+            m ? "Factura anterior registrada y cobro conciliado" : "Factura anterior registrada",
+          );
+        };
+      }
+
+      /* ============ facturas emitidas anteriores, desde una hoja ============
+         The third door to the same record: the form, the bank panel, and this.
+         Read, plan, apply — like the supplier invoices next door — and every
+         row goes through `registerExternalInvoice`, so the three cannot hold
+         different rules. Closed with the same switch as the other two. */
+      const XI_IMP_INTRO =
+        "Una fila por factura emitida con la herramienta anterior. El cliente se reconoce por su NIF; si no está, se da de alta con el nombre de la hoja. La obra puede ser el código de una obra de la plataforma, su nombre en palabras o nada. El total manda: el IVA se comprueba contra él.";
+      function priorInvoiceImportDrawer() {
+        const db = openDrawer("Importar facturas emitidas anteriores");
+        if (typeof ErpPriorInvoiceImport === "undefined") {
+          db.innerHTML =
+            '<div class="it"><span class="pill r">No se pudo cargar</span>' +
+            '<span style="flex:1;margin-left:8px">Recargue la página para actualizar la aplicación.</span></div>';
+          return;
+        }
+        const X = ErpPriorInvoiceImport;
+        db.innerHTML = `<div class="fgrid">
+         <div class="field full"><div class="it" style="color:var(--muted)">${esc(XI_IMP_INTRO)}</div></div>
+         <div class="field full"><label>Columnas</label>
+           <div style="font-size:12.5px">${X.COLUMNS.map((c) => `<span class="pill b" style="margin:2px">${esc(c.lab)}</span>`).join("")}</div></div>
+         <div class="field full row" style="gap:8px;margin-top:4px">
+           <button class="btn" id="xm_tpl">⬇ Descargar plantilla</button>
+           <label class="btn primary">Elegir archivo<input type="file" id="xm_file" accept=".xlsx" hidden></label>
+         </div>
+         <div class="field full" id="xm_out"></div>
+        </div>`;
+        $("#xm_tpl").onclick = () => {
+          const t = X.plantilla();
+          downloadBlob(
+            xlsxWorkbookBlob(
+              t.sheets.map((sh) => ({
+                name: sh.name,
+                rows: sh.rows,
+                opts: { noHead: true, noFoot: true },
+              })),
+            ),
+            "plantilla-facturas-anteriores.xlsx",
+          );
+        };
+        $("#xm_file").onchange = async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const out = $("#xm_out");
+          out.innerHTML = `<div class="it">Leyendo ${esc(file.name)}…</div>`;
+          let parsed, plan;
+          try {
+            parsed = await X.parse(await file.arrayBuffer());
+            plan = X.plan(erp, parsed.rows);
+          } catch (err) {
+            out.innerHTML = `<div class="it"><span class="pill r">No se pudo leer</span>
+              <span style="flex:1;margin-left:8px">${esc(String(err.message || err))}</span></div>`;
+            return;
+          }
+          renderPriorPlan(out, plan, parsed, file);
+        };
+      }
+
+      function renderPriorPlan(out, plan, parsed, file) {
+        const E = ErpPriorInvoiceImport.eur;
+        const errs = plan.errors || [];
+        const fresh = plan.creates.filter((c) => !c.partyId);
+        const newCustomers = new Set(fresh.map((c) => c.customerTaxId)).size;
+        const total = plan.creates.reduce((a, c) => a + c.totalCents, 0);
+        const blockedBlock = plan.blocked
+          ? `<div class="field full"><div class="it"><span class="pill r">No se puede cargar</span>
+             <span style="flex:1;margin-left:8px">${esc(plan.blocked)}</span></div></div>`
+          : "";
+        const summaryBlock = `<div class="field full"><div class="daylist">
+           <div class="it"><span style="flex:1">Facturas nuevas</span><b>${plan.creates.length}</b></div>
+           <div class="it"><span style="flex:1">Total</span><b>${esc(E(total))}</b></div>
+           <div class="it"><span style="flex:1">Clientes nuevos (con nombre y NIF)</span><b>${newCustomers}</b></div>
+           <div class="it"><span style="flex:1">Ya estaban registradas</span><b>${plan.unchanged.length}</b></div>
+           <div class="it"><span style="flex:1">No se pueden importar</span><b>${errs.length}</b></div>
+         </div></div>`;
+        const rows = plan.creates
+          .map(
+            (
+              c,
+            ) => `<tr><td translate="no">${esc(c.number)}</td><td>${fmtD(c.date)}</td><td>${esc(c.customer)}</td>
+              <td>${esc(c.projectRef || (c.projectId ? erp.project(c.projectId).code : "—"))}</td><td class="num">${esc(E(c.totalCents))}</td></tr>`,
+          )
+          .join("");
+        const listBlock = rows
+          ? `<div class="field full"><table class="tbl"><thead><tr><th>Nº factura</th><th>Fecha</th><th>Cliente</th><th>Obra</th><th class="num">Total</th></tr></thead>
+             <tbody>${rows}</tbody></table></div>`
+          : "";
+        const differRows = plan.unchanged
+          .filter((u) => u.differs)
+          .map(
+            (
+              u,
+            ) => `<div class="it"><span class="pill y"><span>Fila</span> <b>${esc(String(u.row))}</b></span>
+              <span style="flex:1;margin-left:8px" translate="no">${esc(u.number)}</span>
+              <span style="font-size:12px;color:var(--muted)">${esc(u.differs)}</span></div>`,
+          )
+          .join("");
+        const differBlock = differRows
+          ? `<div class="field full"><label>Ya registradas con otros datos: no se cambian</label>${differRows}</div>`
+          : "";
+        const errRows = errs
+          .map(
+            (
+              e,
+            ) => `<div class="it"><span class="pill r"><span>Fila</span> <b>${esc(String(e.row))}</b></span>
+              <span style="flex:1;margin-left:8px">${esc(e.msg)}</span></div>`,
+          )
+          .join("");
+        const errBlock = errRows
+          ? `<div class="field full"><label>No se pueden importar</label>${errRows}</div>`
+          : "";
+        const nothing =
+          !plan.creates.length && !plan.blocked
+            ? `<div class="field full"><div class="it">Este fichero no cambiaría nada.</div></div>`
+            : "";
+        const goBtn =
+          plan.creates.length && !plan.blocked
+            ? `<div class="field full"><button class="btn primary" id="xm_go"><span>Importar</span> <b>${plan.creates.length}</b> <span>facturas</span></button></div>`
+            : "";
+        out.innerHTML = `<div class="fgrid">
+         <div class="field full"><div class="it"><span class="pill b">${esc(file.name)}</span>
+          <span style="flex:1;margin-left:8px"><b>${parsed.rows.length}</b> <span>filas leídas</span></span></div></div>
+         ${blockedBlock}${summaryBlock}${listBlock}${differBlock}${errBlock}${nothing}${goBtn}</div>`;
+        const go = $("#xm_go");
+        if (!go) return;
+        go.onclick = async (ev) => {
+          const btn = ev.currentTarget;
+          if (btn.disabled) return;
+          btn.disabled = true;
+          let made = null;
           await mutateNow(() => {
-            erp.registerExternalInvoice(
-              {
-                number: $("#xi_num").value.trim(),
-                date: $("#xi_date").value,
-                dueDate: $("#xi_due").value || $("#xi_date").value,
-                partyId: $("#xi_party").value,
-                projectId: $("#xi_proj").value,
-                baseCents: num("#xi_base"),
-                vatBp: +$("#inv_vat").value || 0,
-                vatCents: num("#xi_vat"),
-                irpfCents: num("#xi_irpf"),
-                totalCents: num("#xi_total"),
-                iban: $("#xi_iban").value.trim(),
-                lines: $("#xi_desc").value.trim()
-                  ? [{ concept: $("#xi_desc").value.trim(), amountCents: num("#xi_base") }]
-                  : [],
-              },
-              "backoffice",
-            );
-            closeDrawer();
-          }, "Factura anterior registrada");
+            made = ErpPriorInvoiceImport.apply(erp, plan, "backoffice");
+          }, "Facturas anteriores importadas");
+          closeDrawer();
+          if (made && made.failed.length)
+            toast("⚠ " + made.failed.length + " facturas no se pudieron registrar");
         };
       }
 
@@ -34226,6 +34514,7 @@
       const INV_WORD_BTN = '<button class="btn sm" id="iv_word">⤓ Word</button>';
       const INV_EXT_DEL =
         '<button class="btn sm danger" id="iv_extdel">Quitar el registro</button>';
+      const INV_PAPER_BTN = '<button class="btn sm" id="iv_paper">Ver la factura original</button>';
       /* The package counters fold a recorded invoice into the same figure as
          the ones this system issued, so a quarter that contains one says so by
          name. Split open/closed around the numbers for the same reason as the
@@ -34285,7 +34574,7 @@
                  : '<span class="pill y">Pendiente</span>'
            }</div>
           <div class="daylist">
-           <div class="it"><span>Obra</span><span style="flex:1"></span><b>${p ? esc(p.code) : "—"}</b></div>
+           <div class="it"><span>Obra</span><span style="flex:1"></span><b>${p ? esc(p.code) : esc(inv.projectRef || "—")}</b></div>
            <div class="it"><span>Fecha</span><span style="flex:1"></span><b>${fmtD(inv.date)}</b></div>
            <div class="it"><span>Vencimiento</span><span style="flex:1"></span><b>${fmtD(inv.dueDate)}</b></div>
            ${
@@ -34328,10 +34617,13 @@
           ${editBlock ? "" : INV_EDIT_BTN}
           ${editBlock && editBlock !== "external" && (readdress === "reissue" || readdress === "rectify") ? INV_TO_BTN : ""}
           ${isExt ? INV_EXT_DEL : undoBlock === "not-last" ? "" : INV_UNDO_BTN}
+          ${isExt && inv.paperDoc ? INV_PAPER_BTN : ""}
          </div>
          ${isExt ? INV_EXT_WHY : ""}
          ${!isExt && editBlock ? INV_UNDO_WHY_O + esc(INV_EDIT_BLOCK[editBlock] || editBlock) + INV_UNDO_WHY_C : ""}`;
         if (!isExt) $("#iv_pdf").onclick = () => downloadInvoicePdf(inv.number);
+        const paperBtn = $("#iv_paper");
+        if (paperBtn) paperBtn.onclick = () => openPhotoViewer([inv.paperDoc], 0);
         if (!isExt)
           $("#iv_word").onclick = () => {
             const d = erp.renderInvoiceDoc(inv.number);

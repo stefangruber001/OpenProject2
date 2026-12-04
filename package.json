@@ -37,6 +37,7 @@
     "test:book": "node tests/book-import/run.mjs",
     "test:suppliers": "node tests/supplier-import/run.mjs",
     "test:bills": "node tests/bill-import/run.mjs",
+    "test:prior-invoices": "node tests/prior-invoice-import/run.mjs",
     "test:mailbox": "tsx tests/mailbox/run.mts",
     "test:numbering": "node tests/numbering/run.mjs"
   },

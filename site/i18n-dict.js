@@ -6819,6 +6819,69 @@ window.CANEI_DICT = {
       "Obras que empezaron antes: la factura ya emitida se registra aquí para que la obra tenga su historial completo. No se vuelve a emitir ni se reimprime.",
       "Jobs that started earlier: an invoice already issued is recorded here so the job has its full history. It is neither reissued nor reprinted.",
     ],
+    // S182 · facturas emitidas antes de la plataforma: tres entradas y un interruptor.
+    ["Nombre del cliente", "Customer name"],
+    ["NIF / CIF del cliente", "Customer tax ID"],
+    ["Obra, tal como se llamaba (opcional)", "Job, as it was called (optional)"],
+    ["PDF de la factura (opcional)", "Invoice PDF (optional)"],
+    ["— Cliente nuevo (nombre y NIF) —", "— New customer (name and tax ID) —"],
+    ["— No está en la plataforma —", "— Not on the platform —"],
+    ["⬆ Importar facturas emitidas anteriores", "⬆ Import earlier issued invoices"],
+    ["Importar facturas emitidas anteriores", "Import earlier issued invoices"],
+    ["＋ Factura anterior", "＋ Earlier invoice"],
+    ["Cobro que paga esta factura", "Receipt that pays this invoice"],
+    ["Registrar y conciliar", "Record and reconcile"],
+    ["Ver la factura original", "View the original invoice"],
+    ["Reforma baño, calle…", "Bathroom refit, street…"],
+    [
+      "La factura tal como se emitió, para tenerla a mano. No se reimprime.",
+      "The invoice as it was issued, to keep it to hand. It is not reprinted.",
+    ],
+    ["Falta el número de la factura.", "The invoice number is missing."],
+    ["Falta la fecha de emisión.", "The date of issue is missing."],
+    [
+      "Para un cliente nuevo hacen falta su nombre y su NIF.",
+      "A new customer needs a name and a tax ID.",
+    ],
+    ["Falta la base imponible.", "The taxable base is missing."],
+    [
+      "Base + IVA − retención no da el total. Revísalo con la factura.",
+      "Base + VAT − withholding does not give the total. Check it against the invoice.",
+    ],
+    [
+      "Factura anterior registrada y cobro conciliado",
+      "Earlier invoice recorded and receipt reconciled",
+    ],
+    ["Facturas anteriores importadas", "Earlier invoices imported"],
+    [
+      "Permitir registrar facturas emitidas antes de la plataforma",
+      "Allow recording invoices issued before the platform",
+    ],
+    [
+      "Es la fecha del cobro en el banco: cámbiala por la de la factura.",
+      "This is the date of the bank receipt: change it to the invoice's date.",
+    ],
+    [
+      "Al registrarla, este cobro queda conciliado con ella en el mismo paso.",
+      "Recording it reconciles this receipt with it in the same step.",
+    ],
+    ["Clientes nuevos (con nombre y NIF)", "New customers (with name and tax ID)"],
+    [
+      "Facturas emitidas antes de la plataforma, de obras que estén o no cargadas: se registran aquí para poder conciliar su cobro. No se vuelven a emitir ni se reimprimen.",
+      "Invoices issued before the platform, for jobs that may or may not be loaded: they are recorded here so their receipt can be reconciled. They are neither reissued nor reprinted.",
+    ],
+    [
+      "Es temporal, para el periodo de puesta al día: deja registrar facturas emitidas con la herramienta anterior —a mano, desde un cobro del banco o importándolas de una hoja— para poder conciliar su cobro. Desmárcalo cuando esté al día: desaparecen las tres entradas y no se puede registrar ninguna más. Las ya registradas se quedan como están.",
+      "It is temporary, for the catch-up period: it lets you record invoices issued with the previous tool — by hand, from a bank receipt or imported from a sheet — so their receipt can be reconciled. Untick it once you are up to date: the three entry points disappear and no more can be recorded. Those already recorded stay as they are.",
+    ],
+    [
+      "Una fila por factura emitida con la herramienta anterior. El cliente se reconoce por su NIF; si no está, se da de alta con el nombre de la hoja. La obra puede ser el código de una obra de la plataforma, su nombre en palabras o nada. El total manda: el IVA se comprueba contra él.",
+      "One row per invoice issued with the previous tool. The customer is recognised by tax ID; if not on file, it is created with the name in the sheet. The job may be the code of a job on the platform, its name in words, or nothing. The total rules: VAT is checked against it.",
+    ],
+    [
+      "Registrar facturas emitidas antes de la plataforma está desactivado. Se activa en Configuración › Empresa.",
+      "Recording invoices issued before the platform is switched off. It is switched on in Settings › Company.",
+    ],
     // S181 · los cafés: una categoría para comidas y un motivo de verdad.
     ["Comidas y dietas", "Meals and allowances"],
     ["Tique de caja, sin factura", "Till receipt, no invoice"],

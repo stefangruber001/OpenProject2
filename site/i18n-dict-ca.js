@@ -5338,6 +5338,47 @@ window.CANEI_DICT.ca = {
     "El document original no es toca: aquí només s'anota el que ja es va emetre, amb el seu número i la seva data.",
   "Obras que empezaron antes: la factura ya emitida se registra aquí para que la obra tenga su historial completo. No se vuelve a emitir ni se reimprime.":
     "Obres que van començar abans: la factura ja emesa es registra aquí perquè l'obra tingui el seu historial complet. No es torna a emetre ni es reimprimeix.",
+  // S182 · facturas emitidas antes de la plataforma: tres entradas y un interruptor.
+  "Nombre del cliente": "Nom del client",
+  "NIF / CIF del cliente": "NIF / CIF del client",
+  "Obra, tal como se llamaba (opcional)": "Obra, tal com es deia (opcional)",
+  "PDF de la factura (opcional)": "PDF de la factura (opcional)",
+  "— Cliente nuevo (nombre y NIF) —": "— Client nou (nom i NIF) —",
+  "— No está en la plataforma —": "— No és a la plataforma —",
+  "⬆ Importar facturas emitidas anteriores": "⬆ Importar factures emeses anteriors",
+  "Importar facturas emitidas anteriores": "Importar factures emeses anteriors",
+  "＋ Factura anterior": "＋ Factura anterior",
+  "Cobro que paga esta factura": "Cobrament que paga aquesta factura",
+  "Registrar y conciliar": "Registrar i conciliar",
+  "Ver la factura original": "Veure la factura original",
+  "Reforma baño, calle…": "Reforma bany, carrer…",
+  "La factura tal como se emitió, para tenerla a mano. No se reimprime.":
+    "La factura tal com es va emetre, per tenir-la a mà. No es reimprimeix.",
+  "Falta el número de la factura.": "Falta el número de la factura.",
+  "Falta la fecha de emisión.": "Falta la data d'emissió.",
+  "Para un cliente nuevo hacen falta su nombre y su NIF.":
+    "Per a un client nou calen el seu nom i el seu NIF.",
+  "Falta la base imponible.": "Falta la base imposable.",
+  "Base + IVA − retención no da el total. Revísalo con la factura.":
+    "Base + IVA − retenció no dona el total. Revisa-ho amb la factura.",
+  "Factura anterior registrada y cobro conciliado":
+    "Factura anterior registrada i cobrament conciliat",
+  "Facturas anteriores importadas": "Factures anteriors importades",
+  "Permitir registrar facturas emitidas antes de la plataforma":
+    "Permetre registrar factures emeses abans de la plataforma",
+  "Es la fecha del cobro en el banco: cámbiala por la de la factura.":
+    "És la data del cobrament al banc: canvia-la per la de la factura.",
+  "Al registrarla, este cobro queda conciliado con ella en el mismo paso.":
+    "En registrar-la, aquest cobrament queda conciliat amb ella en el mateix pas.",
+  "Clientes nuevos (con nombre y NIF)": "Clients nous (amb nom i NIF)",
+  "Facturas emitidas antes de la plataforma, de obras que estén o no cargadas: se registran aquí para poder conciliar su cobro. No se vuelven a emitir ni se reimprimen.":
+    "Factures emeses abans de la plataforma, d'obres que estiguin o no carregades: es registren aquí per poder conciliar-ne el cobrament. No es tornen a emetre ni es reimprimeixen.",
+  "Es temporal, para el periodo de puesta al día: deja registrar facturas emitidas con la herramienta anterior —a mano, desde un cobro del banco o importándolas de una hoja— para poder conciliar su cobro. Desmárcalo cuando esté al día: desaparecen las tres entradas y no se puede registrar ninguna más. Las ya registradas se quedan como están.":
+    "És temporal, per al període de posada al dia: deixa registrar factures emeses amb l'eina anterior —a mà, des d'un cobrament del banc o important-les d'un full— per poder conciliar-ne el cobrament. Desmarca-ho quan estiguis al dia: desapareixen les tres entrades i no se'n pot registrar cap més. Les ja registrades es queden com estan.",
+  "Una fila por factura emitida con la herramienta anterior. El cliente se reconoce por su NIF; si no está, se da de alta con el nombre de la hoja. La obra puede ser el código de una obra de la plataforma, su nombre en palabras o nada. El total manda: el IVA se comprueba contra él.":
+    "Una fila per factura emesa amb l'eina anterior. El client es reconeix pel seu NIF; si no hi és, es dona d'alta amb el nom del full. L'obra pot ser el codi d'una obra de la plataforma, el seu nom en paraules o res. El total mana: l'IVA es comprova contra ell.",
+  "Registrar facturas emitidas antes de la plataforma está desactivado. Se activa en Configuración › Empresa.":
+    "Registrar factures emeses abans de la plataforma està desactivat. S'activa a Configuració › Empresa.",
   // S181 · los cafés: una categoría para comidas y un motivo de verdad.
   "Comidas y dietas": "Àpats i dietes",
   "Tique de caja, sin factura": "Tiquet de caixa, sense factura",

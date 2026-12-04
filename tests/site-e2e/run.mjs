@@ -9823,6 +9823,196 @@ async function testInvoiceGenerator(browser, base) {
       );
     else bad("recording a pre-platform invoice", JSON.stringify(ext));
 
+    /* ---- S182 · the catch-up: from the bank, with no job, and a switch -----
+     *
+     * Canei's Q4 receipts quote invoices from their previous tool for jobs
+     * that were never loaded («FACTURA 52/26»). Three things are driven here
+     * the way the operator will: «＋ Factura anterior» on an unexplained
+     * receipt opens the form pre-filled from the bank line and, saved,
+     * records AND reconciles in one step; an invoice with its job in words
+     * shows those words in the register; and unticking the setting removes
+     * all three doors while what was recorded stays. */
+    const prior = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      closeDrawer();
+      await sleep(300);
+      const acc = erp.state.bankAccounts.find((a) => a.kind !== "card");
+      if (!acc) return { acc: false };
+      erp.importMovements(
+        acc.id,
+        [
+          {
+            accountingDate: erp.today,
+            concept: "TRANSFERENCIA DE MARIA PRUEBA FACTURA 41/26",
+            amountCents: 132000,
+          },
+        ],
+        "bo",
+      );
+      const mv = erp.state.movements[erp.state.movements.length - 1];
+      goTab("banking", "_reconcile");
+      await sleep(800);
+      matchDrawer(mv.id);
+      await sleep(500);
+      const btn = document.querySelector("#rcPrior");
+      if (!btn) return { acc: true, button: false };
+      btn.click();
+      await sleep(500);
+      const v = (id) => (document.querySelector(id) || { value: null }).value;
+      const pre = {
+        num: v("#xi_num"),
+        total: v("#xi_total"),
+        base: v("#xi_base"),
+        party: v("#xi_party"),
+        pname: v("#xi_pname"),
+        date: v("#xi_date"),
+        saveLabel: (document.querySelector("#xi_save") || {}).textContent,
+      };
+      document.querySelector("#xi_ptax").value = "12345678Z";
+      document.querySelector("#xi_pref").value = "Reforma piso Prueba";
+      document.querySelector("#xi_date").value = "2026-09-20";
+      document.querySelector("#xi_save").click();
+      await sleep(900);
+      const inv = erp.state.invoices.find((i) => i.number === "41/26");
+      const m2 = erp.state.movements.find((x) => x.id === mv.id);
+      // The register shows the job's words where the code would be.
+      closeDrawer();
+      go("invoicing");
+      await sleep(700);
+      const q = document.querySelector("#invQ");
+      if (q) {
+        q.value = "Reforma piso Prueba";
+        q.dispatchEvent(new Event("input"));
+        await sleep(500);
+      }
+      const listText = (document.querySelector("#invList") || { innerText: "" }).innerText;
+      return {
+        acc: true,
+        button: true,
+        pre,
+        recorded: !!inv,
+        projectId: inv ? inv.projectId : "missing",
+        projectRef: inv ? inv.projectRef : "",
+        customer: inv ? erp.party(inv.partyId).name : "",
+        outstanding: inv ? erp.invoiceOutstandingCents(inv.id) : null,
+        matched: m2 ? m2.status : null,
+        inList: listText.includes("41/26") && listText.includes("Reforma piso Prueba"),
+        importBtn: !!document.querySelector("#invExtImp"),
+      };
+    });
+    if (
+      prior.button &&
+      prior.pre.num === "41/26" &&
+      prior.pre.total === "1320.00" &&
+      prior.pre.base === "1200.00" &&
+      prior.pre.party === "__new" &&
+      /MARIA PRUEBA/i.test(prior.pre.pname) &&
+      /conciliar/i.test(prior.pre.saveLabel || "") &&
+      prior.recorded &&
+      prior.projectId === null &&
+      prior.projectRef === "Reforma piso Prueba" &&
+      prior.outstanding === 0 &&
+      prior.matched === "matched" &&
+      prior.inList &&
+      prior.importBtn
+    )
+      ok(
+        "S182: «＋ Factura anterior» on a receipt pre-fills 41/26 from the bank line, records it with its job in words and reconciles it in one step",
+      );
+    else bad("S182: earlier invoice from the bank", JSON.stringify(prior));
+
+    const imp = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.querySelector("#invExtImp").click();
+      await sleep(400);
+      const loaded = typeof ErpPriorInvoiceImport !== "undefined";
+      const tpl = !!document.querySelector("#xm_tpl") && !!document.querySelector("#xm_file");
+      // The template, read back through the planner the screen uses.
+      const rows = ErpPriorInvoiceImport.plantilla().sheets[0].rows;
+      const recs = rows.slice(1).map((r, i) => {
+        const o = { row: i + 2 };
+        ErpPriorInvoiceImport.COLUMNS.forEach((c, j) => (o[c.key] = r[j]));
+        return o;
+      });
+      const plan = ErpPriorInvoiceImport.plan(erp, recs);
+      closeDrawer();
+      await sleep(300);
+      // 53/26 is recorded by the check above, so it reads as already there.
+      return {
+        loaded,
+        tpl,
+        creates: plan.creates.length,
+        unchanged: plan.unchanged.length,
+        errors: plan.errors.length,
+      };
+    });
+    if (imp.loaded && imp.tpl && imp.creates === 1 && imp.unchanged === 1 && imp.errors === 0)
+      ok(
+        "S182: «⬆ Importar facturas emitidas anteriores» opens with its template, which plans cleanly",
+      );
+    else bad("S182: earlier-invoice import screen", JSON.stringify(imp));
+
+    const sw = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      go("company");
+      await sleep(700);
+      const box = document.querySelector("#co_prior");
+      if (!box) return { box: false };
+      const wasOn = box.checked;
+      box.checked = false;
+      document.querySelector("#co_save").click();
+      await sleep(500);
+      const off = erp.allowPriorInvoices() === false;
+      go("invoicing");
+      await sleep(700);
+      const formGone =
+        !document.querySelector("#invExtAdd") && !document.querySelector("#invExtImp");
+      const acc = erp.state.bankAccounts.find((a) => a.kind !== "card");
+      erp.importMovements(
+        acc.id,
+        [
+          {
+            accountingDate: erp.today,
+            concept: "TRANSFERENCIA E2E SIN FACTURA",
+            amountCents: 5000,
+          },
+        ],
+        "bo",
+      );
+      const mv = erp.state.movements[erp.state.movements.length - 1];
+      goTab("banking", "_reconcile");
+      await sleep(700);
+      matchDrawer(mv.id);
+      await sleep(500);
+      const bankGone = !document.querySelector("#rcPrior");
+      let refused = false;
+      try {
+        erp.registerExternalInvoice(
+          {
+            number: "E2E-OFF",
+            date: erp.today,
+            newCustomer: { name: "X", taxId: "12345678Z" },
+            baseCents: 100,
+            vatCents: 0,
+            totalCents: 100,
+          },
+          "bo",
+        );
+      } catch (e) {
+        refused = /switched off/.test(e.message);
+      }
+      const kept = erp.state.invoices.some((i) => i.number === "41/26");
+      closeDrawer();
+      // Put it back the way the suite found it.
+      erp.configureEntity({ allowPriorInvoices: wasOn });
+      return { box: true, wasOn, off, formGone, bankGone, refused, kept };
+    });
+    if (sw.box && sw.wasOn && sw.off && sw.formGone && sw.bankGone && sw.refused && sw.kept)
+      ok(
+        "S182: unticking «Permitir registrar facturas emitidas antes de la plataforma» removes all three doors and keeps what was recorded",
+      );
+    else bad("S182: the earlier-invoice switch", JSON.stringify(sw));
+
     /* ---- EDITING AN ISSUED FACTURA, IN PLACE -----------------------------
      *
      * The mandate of 6 Nov, in the operator's words: «the whole idea is to

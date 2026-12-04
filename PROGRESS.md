@@ -5014,3 +5014,16 @@ expresa del operador («Release it»), tras probarlo en dev. CI, navegador
 verify en verde. Lleva también, sin cambios de la aplicación, lo que otra
 sesión dejó en `main` (iOS y ops). Ojo: con v31 en los datos, volver a una
 versión anterior exige deshacer ese paso a mano.
+
+## S182 · Facturas emitidas antes de la plataforma
+
+- Tres entradas al mismo registro: **Ingresos › «Registrar factura anterior»**
+  (obra opcional o en palabras, cliente nuevo con nombre y NIF, PDF opcional),
+  **«＋ Factura anterior»** en el panel de un cobro sin explicar (llega
+  rellenado desde el banco; registra y concilia en un paso) y **«⬆ Importar
+  facturas emitidas anteriores»** desde una hoja con plantilla.
+- Casilla **«Permitir registrar facturas emitidas antes de la plataforma»** en
+  Configuración › Empresa, marcada por defecto; desmarcada, las tres entradas
+  desaparecen y el motor no registra ninguna más. Lo ya registrado se queda.
+- Pruebas: numeración 67/67, `tests/prior-invoice-import` 25/25 (en CI), tres
+  comprobaciones nuevas en el navegador.

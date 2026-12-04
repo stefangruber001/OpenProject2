@@ -480,16 +480,22 @@ function erpAt(day) {
   }
   is(future, "an invoice cannot be recorded with a date still to come");
 
-  // Recording one is done SO THAT a job has its history — so it names one.
-  let noJob = false;
-  try {
-    const bare = Object.assign({}, ext, { number: "56/26" });
-    delete bare.projectId;
-    erp.registerExternalInvoice(bare, "t");
-  } catch (e) {
-    noJob = /job/.test(e.message);
-  }
-  is(noJob, "a recorded invoice must name the job it belongs to");
+  /* THE JOB IS OPTIONAL NOW. The catch-up met receipts for jobs that were
+     never loaded — and nobody loads a project to hang one invoice on. So the
+     job may be named in words, and the register shows those words. */
+  const bare = Object.assign({}, ext, { number: "56/26", projectRef: "Reforma Còrsega 12" });
+  delete bare.projectId;
+  const noJob = erp.registerExternalInvoice(bare, "t");
+  is(
+    noJob.projectId === null && noJob.projectRef === "Reforma Còrsega 12",
+    "a recorded invoice may name its job in words when the job was never loaded",
+    JSON.stringify([noJob.projectId, noJob.projectRef]),
+  );
+  is(
+    erp.invoiceRegister().find((r) => r.number === "56/26").projectRef === "Reforma Còrsega 12",
+    "…and the register carries those words where the code would be",
+  );
+  erp.removeExternalInvoice(noJob.id, "t");
 
   // A mis-typed record can be taken out; one with money against it cannot.
   erp.recordCollection(
@@ -583,6 +589,160 @@ function erpAt(day) {
       .map((i) => i.number)
       .join(",") === "52/26",
     "…and does not reach into the quarter next door",
+  );
+}
+
+/* ---------- 12 · facturas anteriores: cliente mínimo, interruptor y banco ----------
+
+   La puesta al día de Canei: cobros en el banco de facturas emitidas con la
+   herramienta anterior, de obras que nunca se cargaron. Tres cosas nuevas:
+   el cliente se crea con nombre y NIF y nada más; la empresa puede cerrar la
+   puerta cuando termine; y desde el cobro se registra y se concilia a la vez. */
+{
+  const erp = erpAt("2026-11-20");
+  const base = {
+    number: "52/26",
+    date: "2026-10-02",
+    baseCents: 100000,
+    vatBp: 1000,
+    vatCents: 10000,
+    irpfCents: 0,
+    totalCents: 110000,
+    projectRef: "Baño calle Pelai",
+  };
+
+  // Default: the door is open, including for a workspace saved before the switch.
+  is(erp.allowPriorInvoices() === true, "a workspace with no setting may record earlier invoices");
+
+  // A NEW customer from name + tax id, nothing else.
+  const a = erp.registerExternalInvoice(
+    Object.assign({}, base, { newCustomer: { name: "Marta Pelaz", taxId: "37733490n" } }),
+    "t",
+  );
+  const pa = erp.party(a.partyId);
+  is(
+    pa.name === "Marta Pelaz" && pa.taxId === "37733490N" && pa.roles.includes("customer"),
+    "a new customer is created from its name and tax id alone",
+    JSON.stringify([pa.name, pa.taxId, pa.roles]),
+  );
+
+  // The same tax id again is the same customer, not a second record.
+  const before = erp.state.parties.length;
+  const b = erp.registerExternalInvoice(
+    Object.assign({}, base, {
+      number: "53/26",
+      newCustomer: { name: "M. Pelaz", taxId: "37733490N" },
+    }),
+    "t",
+  );
+  is(
+    b.partyId === a.partyId && erp.state.parties.length === before,
+    "…and a tax id already on file is that customer, not a duplicate",
+  );
+
+  // A refused recording leaves no customer behind.
+  const n0 = erp.state.parties.length;
+  let refused = false;
+  try {
+    erp.registerExternalInvoice(
+      Object.assign({}, base, {
+        number: "54/26",
+        totalCents: 1,
+        newCustomer: { name: "Otro", taxId: "B12345674" },
+      }),
+      "t",
+    );
+  } catch (e) {
+    refused = /do not add up/.test(e.message);
+  }
+  is(
+    refused && erp.state.parties.length === n0,
+    "a recording refused for its figures creates no customer",
+  );
+
+  // A bad tax id is refused by name.
+  let badId = false;
+  try {
+    erp.registerExternalInvoice(
+      Object.assign({}, base, { number: "55/26", newCustomer: { name: "X", taxId: "123" } }),
+      "t",
+    );
+  } catch (e) {
+    badId = /NIF\/CIF/.test(e.message);
+  }
+  is(badId, "an invalid tax id is refused");
+
+  // An existing customer must at least carry a valid tax id.
+  const noNif = erp.addParty({ name: "Sin NIF", roles: ["customer"] }, "t");
+  let needsNif = false;
+  try {
+    erp.registerExternalInvoice(
+      Object.assign({}, base, { number: "56/26", partyId: noNif.id }),
+      "t",
+    );
+  } catch (e) {
+    needsNif = /tax id/.test(e.message);
+  }
+  is(needsNif, "a customer on file without a tax id is sent to add it first");
+
+  // FROM THE BANK: record and reconcile in one step.
+  const acc = erp.addBankAccount({ name: "Banco", iban: "" }, "t");
+  const [mov] = erp.importMovements(
+    acc.id,
+    [
+      {
+        accountingDate: "2026-11-03",
+        amountCents: 110000,
+        concept: "TRANSFERENCIA DE MARTA PELAZ FACTURA 57/26",
+      },
+    ],
+    "t",
+  );
+  const c = erp.registerExternalInvoiceForMovement(
+    Object.assign({}, base, { number: "57/26", partyId: a.partyId }),
+    mov.id,
+    "t",
+  );
+  is(
+    erp.invoiceOutstandingCents(c.id) === 0 && mov.status === "matched",
+    "from the receipt, the invoice is recorded and reconciled in one step",
+    JSON.stringify([erp.invoiceOutstandingCents(c.id), mov.status]),
+  );
+
+  // …and when the match is refused, nothing is left recorded.
+  const count = erp.state.invoices.length;
+  let again = false;
+  try {
+    erp.registerExternalInvoiceForMovement(
+      Object.assign({}, base, { number: "58/26", partyId: a.partyId }),
+      mov.id,
+      "t",
+    );
+  } catch (e) {
+    again = /already explained/.test(e.message);
+  }
+  is(again && erp.state.invoices.length === count, "a receipt already explained records nothing");
+
+  // THE SWITCH: off closes every door, and erases nothing.
+  erp.configureEntity({ allowPriorInvoices: false });
+  let closed = false;
+  try {
+    erp.registerExternalInvoice(
+      Object.assign({}, base, { number: "59/26", partyId: a.partyId }),
+      "t",
+    );
+  } catch (e) {
+    closed = /switched off/.test(e.message);
+  }
+  is(closed, "switched off in the settings, no earlier invoice is recorded");
+  is(
+    ["52/26", "53/26", "57/26"].every((n) => erp.state.invoices.some((i) => i.number === n)),
+    "…and the ones already recorded stay",
+  );
+  erp.removeExternalInvoice(b.id, "t");
+  is(
+    !erp.state.invoices.some((i) => i.number === "53/26"),
+    "…and a mistyped one can still be taken out",
   );
 }
 
