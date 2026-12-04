@@ -124,7 +124,7 @@ jobs:
 
       - name: Keep the screenshots, results and logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ios-gate-${{ inputs.mode }}-${{ github.run_id }}
           path: |
