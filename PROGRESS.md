@@ -5027,3 +5027,18 @@ versión anterior exige deshacer ese paso a mano.
   desaparecen y el motor no registra ninguna más. Lo ya registrado se queda.
 - Pruebas: numeración 67/67, `tests/prior-invoice-import` 25/25 (en CI), tres
   comprobaciones nuevas en el navegador.
+
+## S183 · Buscar en las facturas de proveedor
+
+- **Gastos › Facturas registradas** pasa a la lista común: búsqueda por
+  proveedor, número, referencia del proveedor, NIF o importe (476,35 o 476.35),
+  páginas, exportar a Excel/CSV, y las más recientes primero. «⬆ Importar
+  facturas» y «＋ Nueva factura» siguen donde estaban. Navegador 961/961.
+
+`6745b6c` (S182: facturas emitidas antes de la plataforma, con su casilla en
+Configuración; S183: búsqueda en las facturas de proveedor) liberado a
+producción el 04/12 por orden expresa del operador («if it passes, release all
+pending work to prod»). Navegador local 961/961; en `6745b6c`, CI, Site E2E y
+Deploy en verde; Deploy con `release` (run 47352239439): imágenes, smoke,
+promoción y verify en verde. Sin migración nueva: la casilla que falta se lee
+como marcada, así que volver atrás no exige deshacer nada.
