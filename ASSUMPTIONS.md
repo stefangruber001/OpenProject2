@@ -13050,3 +13050,54 @@ no será para siempre».
 
 Numeración 67/67 (+11), hoja de anteriores 25/25 (nueva, en CI), y tres
 comprobaciones nuevas en el navegador.
+
+## S184 · La retención de IRPF en las facturas de proveedor, a la vista (2026-12-11)
+
+Petición del operador con un prompt escrito («Retención IRPF en facturas de
+proveedor»). Partía de que el modelo sólo tenía base, IVA y total; **no era
+así**: cada factura de proveedor ya guardaba `irpfBp`/`irpfCents`, el total ya
+era base + IVA − retención, lo pendiente y la conciliación ya usaban el total
+después de la retención, y el paquete de la gestoría ya llevaba las columnas.
+Lo que faltaba era verla y poder darla factura a factura. Los cinco casos del
+prompt (alquiler nº 7 y nº 9, la arquitecta al 15 %, el profesional sin
+retención y la regresión de BigMat) ya cuadraban al céntimo con el código de
+antes. El operador aprobó el plan («Ok») con tres diferencias respecto al
+prompt, que quedan aquí:
+
+- **Sin campos decimales nuevos ni migración.** Los campos ya existen, en
+  enteros (puntos básicos y céntimos); la retención se guarda en positivo y se
+  resta.
+- **Columnas de retención vacías en la carga = la ficha del proveedor, no 0.**
+  Con 0, la plantilla de siempre se rompía en su propia fila del alquiler y el
+  nº 9 se habría refusado (750 + 157,50 ≠ 765). Para un proveedor sin
+  retención es lo mismo.
+- **Un total que no cuadra por más de 0,01 € se refusa**, también en el
+  formulario a mano, con el total calculado a la vista; no sólo se avisa.
+
+**Decisiones de la implementación:**
+
+- **Tipo de retención** (`irpfKind`: `professional` → modelo 111, `rent` →
+  modelo 115) en la ficha del proveedor y, cuando alguien lo dice, en la
+  factura. Si nadie lo dice **se deduce al leer, no se guarda**: categoría del
+  proveedor de alquiler, o factura repartida al gasto general de alquiler →
+  alquiler; si no, profesional. Así corregir la ficha corrige todas sus
+  facturas, y no hace falta migración.
+- **El resumen de la gestoría separa 111 y 115**; antes la pantalla rotulaba
+  toda la retención como «(111)», alquiler incluido, lo que era falso.
+- **Carga de facturas:** columnas opcionales «IRPF %» e «Importe IRPF» detrás
+  de «IVA %». Un tipo en la hoja manda para esa factura (y avisa si la ficha
+  dice otro); sólo el importe, sin tipo en la ficha, da el tipo entero que
+  implica; el importe se comprueba contra su tipo al céntimo. Una hoja con el
+  formato anterior sigue entrando: las columnas se buscan por nombre.
+- **Carga de proveedores:** columna opcional «Tipo de retención» (Profesional /
+  Alquiler; también 111/115 y en catalán).
+- **Formulario a mano:** «Retención IRPF (%)» rellenada desde la ficha,
+  «Retención (€)», «Total del documento (€)» y «Total calculado (€)».
+- **Facturas registradas:** columna «Retención» en pantalla; la exportación
+  añade NIF, Fecha, Base, IVA %, Cuota IVA, IRPF %, Retención y Tipo de
+  retención. La lista común aprende `exportOnly`/`noExport` por columna.
+- **Luengo nº 7 en producción:** se importó con IVA 21 % y total 765,00 con la
+  ficha al 19 %, y la carga refusa esa fila sin la retención — así que lleva
+  sus 142,50. No se toca ninguna factura registrada (regla del prompt).
+
+Carga de facturas 78/78 (+15), proveedores 49/49 (+6), navegador +1.

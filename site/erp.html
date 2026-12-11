@@ -16769,7 +16769,8 @@
 
       /**
        * cfg: { id, ids?, newLabel, onNew, searchPlaceholder, nounSingular, nounPlural,
-       *        baseRows, matches(row,q), columns:[{label,get,primary?,html?,sheet?}],
+       *        baseRows, matches(row,q), columns:[{label,get,primary?,html?,sheet?,
+       *        exportOnly?, noExport?}],
        *        onRowClick(id), exportFile, exportSheetName, emptyText }
        */
       /**
@@ -16821,7 +16822,12 @@
         if (st.page > pages) st.page = pages;
         const start = (st.page - 1) * st.pageSize,
           page = rows.slice(start, start + st.pageSize);
-        const cols = cfg.columns;
+        /* A register can export more than it shows — the accountant wants the
+           base, the tax and the withholding; the screen has room for the
+           total — and can show controls that are not data. `exportOnly`
+           and `noExport` say which; everything else is both. */
+        const cols = cfg.columns.filter((c) => !c.exportOnly);
+        const xcols = cfg.columns.filter((c) => !c.noExport);
         const sing = cfg.nounSingular || "registro",
           plur = cfg.nounPlural || "registros";
         v.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
@@ -16958,7 +16964,7 @@
           return (el.textContent || "").replace(/\s+/g, " ").trim();
         };
         const sheet = () =>
-          [cols.map((c) => c.label)].concat(rows.map((r) => cols.map((c) => cellText(c, r))));
+          [xcols.map((c) => c.label)].concat(rows.map((r) => xcols.map((c) => cellText(c, r))));
         const exportFile = cfg.exportFile || cfg.id,
           exportSheet = cfg.exportSheetName || plur;
         $("#" + ids.expXlsx).onclick = () => {
@@ -20677,6 +20683,11 @@
          <div class="field"><label>Vencimiento</label><input id="bd_due" type="date" value="${esc(cf && cf.dueDate ? cf.dueDate : "")}"></div>
          <div class="field"><label>Base imponible (€) *</label><input id="bd_base" type="number" step="0.01" value="${(base / 100).toFixed(2)}"></div>
          <div class="field"><label>IVA (€)</label><input id="bd_vat" type="number" step="0.01" value="${((cf ? cf.vatCents || 0 : 0) / 100).toFixed(2)}"></div>
+         <div class="field"><label>Retención IRPF (%)</label><input id="bd_irpf" type="number" step="0.5" min="0" max="47"></div>
+         <div class="field"><label>Retención (€)</label><input id="bd_irpfC" type="number" step="0.01" readonly></div>
+         <div class="field"><label>Total del documento (€)</label><input id="bd_total" type="number" step="0.01" value="${cf && cf.totalCents ? (cf.totalCents / 100).toFixed(2) : ""}"></div>
+         <div class="field"><label>Total calculado (€)</label><input id="bd_calc" type="text" readonly></div>
+         <div class="field full" id="bd_totnote"></div>
         </div>
         <div class="card" style="margin-top:10px"><div class="ch"><h3>Asignación</h3><span class="tag" id="bd_rest"></span></div>
          <div id="bd_rows" style="padding:6px 12px 12px"></div>
@@ -20694,7 +20705,41 @@
             host: "#bd_rows",
             rest: "#bd_rest",
           });
-        $("#bd_base").oninput = draw;
+        /* THE WITHHOLDING, SHOWN. It always came from the supplier's file and
+           was applied without a word, so a rent invoice registered as 765,00
+           with nothing on screen saying why it was not 907,50. Now the rate
+           arrives from the file, can be changed for this invoice, and the
+           total it produces is shown next to the document's own — which is
+           checked to the cent before anything is registered. */
+        const money = (id) => Math.round(Number(String($(id).value).replace(",", ".")) * 100) || 0;
+        const irpfBpNow = () =>
+          Math.round(Number(String($("#bd_irpf").value).replace(",", ".")) * 100) || 0;
+        const fileRate = () => {
+          const p = suppliers.find((x) => x.id === $("#bd_sup").value);
+          return p && p.irpfApplies ? (p.irpfRateBp || 0) / 100 : 0;
+        };
+        const totals = () => {
+          const base = readBase();
+          const irpf = Math.round((base * irpfBpNow()) / 10000);
+          const calc = base + money("#bd_vat") - irpf;
+          $("#bd_irpfC").value = (irpf / 100).toFixed(2);
+          $("#bd_calc").value = (calc / 100).toFixed(2);
+          const doc = $("#bd_total").value.trim() === "" ? null : money("#bd_total");
+          const off = doc != null && Math.abs(doc - calc) > 1;
+          $("#bd_totnote").innerHTML = off ? BD_TOT_OFF : "";
+          return { calc, doc, off, irpf };
+        };
+        $("#bd_irpf").value = fileRate();
+        $("#bd_sup").addEventListener("change", () => {
+          $("#bd_irpf").value = fileRate();
+          totals();
+        });
+        ["#bd_vat", "#bd_irpf", "#bd_total"].forEach((id) => ($(id).oninput = totals));
+        $("#bd_base").oninput = () => {
+          draw();
+          totals();
+        };
+        totals();
         $("#bd_add").onclick = () => {
           billAlloc.push(blankAlloc(0));
           draw();
@@ -20768,6 +20813,11 @@
             const total = rows.reduce((s, a) => s + a.amountCents, 0);
             if (Math.abs(total - baseCents) > 1)
               throw new Error("El reparto debe sumar la base imponible");
+            const t = totals();
+            if (t.off)
+              throw new Error(
+                "Base + IVA − retención no da el total del documento. Revisa las cifras con la factura.",
+              );
             const fields = {
               supplierId: $("#bd_sup").value,
               number,
@@ -20776,6 +20826,8 @@
               dueDate: $("#bd_due").value || null,
               baseCents,
               vatCents,
+              irpfBp: irpfBpNow(),
+              expectTotalCents: t.doc,
               allocations: rows,
             };
             if (capId) erp.billFromCapture(capId, fields, "backoffice");
@@ -20789,6 +20841,20 @@
                returns a CODE for the same reason `discardPreview` does — a screen
                that must disable a button needs the reason before anybody presses
                it, and the sentence explaining it belongs where the sentences live. */
+      /* Which return a supplier's withholding goes on. "" leaves it to the
+         engine to infer (`withholdingKindOf`): rent when the supplier's
+         category or the bill's overhead says so, a professional otherwise. */
+      const IRPF_KIND_OPTS = [
+        ["", "Según la categoría"],
+        ["professional", "Profesional (modelo 111)"],
+        ["rent", "Alquiler (modelo 115)"],
+      ];
+      const IRPF_KIND_LABEL = {
+        professional: "Profesional (modelo 111)",
+        rent: "Alquiler (modelo 115)",
+      };
+      const BD_TOT_OFF =
+        '<span class="pill r">No cuadra</span> <span>Base + IVA − retención no da el total del documento. Revisa las cifras con la factura.</span>';
       const BILL_BLOCK = {
         "shared-payment":
           "Su pago liquida además otras facturas. Deshaga primero ese pago en Conciliación.",
@@ -23685,6 +23751,7 @@
             "Cuota IVA (€)",
             "IRPF",
             "Retención (€)",
+            "Tipo retención",
             "Total (€)",
             "Categoría",
             "Presupuesto",
@@ -23704,6 +23771,7 @@
             eurTxt(t.vatCents),
             pctTxt(t.irpfBp),
             eurTxt(t.irpfCents),
+            t.irpfKind === "rent" ? "Alquiler (115)" : t.irpfKind ? "Profesional (111)" : "",
             eurTxt(t.totalCents),
             t.category || "",
             t.budgetRef || "",
@@ -23766,6 +23834,11 @@
         pushSum("Resultado del trimestre", "", eurTxt(pkg.vat.netCents), 10);
         pushSum("IRPF", "", "", 7);
         pushSum("Practicada a terceros", "", eurTxt(pkg.irpf.retainedCents), 8);
+        /* The same figure, split by the return it is paid through: one form
+           for professionals' fees, another for rent. They add up to the line
+           above. */
+        pushSum("Profesionales (modelo 111)", "", eurTxt(pkg.irpf.retainedByKind.professional));
+        pushSum("Alquileres (modelo 115)", "", eurTxt(pkg.irpf.retainedByKind.rent));
         pushSum("Soportada por clientes", "", eurTxt(pkg.irpf.sufferedCents), 8);
 
         const book = xlsxWorkbookBlob([
@@ -25761,6 +25834,17 @@
              typed (476,35 and 476.35), plus the supplier's own reference and
              tax id, which the bank line quotes more often than our number. */
           const billById = new Map(erp.state.bills.map((b) => [b.id, b]));
+          const billOf = (r) => billById.get(r.id) || {};
+          /* The rate as the document has it. A bill typed in by hand carries
+             its tax as an amount and the general rate as a default, so when
+             the two disagree the rate is the one the amount implies. */
+          const vatPctOf = (b) => {
+            if (!b.baseCents) return "";
+            const byRate = Math.round((b.baseCents * (b.vatBp || 0)) / 10000);
+            return Math.abs(byRate - b.vatCents) <= 1
+              ? String((b.vatBp || 0) / 100)
+              : String(Math.round((b.vatCents * 10000) / b.baseCents) / 100);
+          };
           const findText = (r) => {
             const b = billById.get(r.id) || {};
             const sup =
@@ -25805,7 +25889,25 @@
             matches: (r, q) => r._find.includes(q),
             columns: [
               { label: "Proveedor", primary: true, get: (r) => r.supplier },
+              { label: "NIF", exportOnly: true, get: (r) => billOf(r).supplierTaxId || "" },
               { label: "Nº factura", get: (r) => r.number },
+              { label: "Fecha", exportOnly: true, get: (r) => fmtD(billOf(r).date) },
+              { label: "Base imponible", exportOnly: true, get: (r) => eur(billOf(r).baseCents) },
+              { label: "IVA %", exportOnly: true, get: (r) => vatPctOf(billOf(r)) },
+              { label: "Cuota IVA", exportOnly: true, get: (r) => eur(billOf(r).vatCents) },
+              {
+                label: "IRPF %",
+                exportOnly: true,
+                get: (r) => String((billOf(r).irpfBp || 0) / 100),
+              },
+              /* The withholding, on screen too: it is why a rent of 750 + IVA
+                 is owed as 765,00 and not 907,50, and nothing said so. */
+              {
+                label: "Retención",
+                num: true,
+                html: (r) => (billOf(r).irpfCents ? "−" + eur(billOf(r).irpfCents) : "—"),
+                sheet: (r) => (billOf(r).irpfCents ? eur(billOf(r).irpfCents) : ""),
+              },
               { label: "Total", num: true, html: (r) => eur(r.totalCents) },
               {
                 label: "Pendiente",
@@ -25819,8 +25921,13 @@
               },
               { label: "Estado", html: (r) => STATUS[r.status] || esc(r.status) },
               {
+                label: "Tipo de retención",
+                exportOnly: true,
+                get: (r) => IRPF_KIND_LABEL[erp.withholdingKindOf(billOf(r))] || "",
+              },
+              {
                 label: "",
-                sheet: () => "",
+                noExport: true,
                 html: (r) =>
                   `<button class="btn sm" data-billfix="${r.id}">Anular registro</button> ${billDocCell(r.id)}`,
               },
@@ -26248,7 +26355,8 @@
           <div class="counter"><div class="lab">Facturas emitidas</div><div class="val">${issued.count}</div><div class="sub">${eur0(issued.amountCents)}</div></div>
           <div class="counter"><div class="lab">Facturas recibidas</div><div class="val">${received.count}</div><div class="sub">${eur0(received.amountCents)}</div></div>
           <div class="counter"><div class="lab">IVA neto (303)</div><div class="val">${eur0(vat.netCents)}</div><div class="sub">rep. ${eur0(vat.outputVatCents)} − sop. ${eur0(vat.inputVatCents)}</div></div>
-          <div class="counter"><div class="lab">IRPF retenido (111)</div><div class="val">${eur0(irpf.retainedCents)}</div><div class="sub">a autónomos y profesionales</div></div>
+          <div class="counter"><div class="lab">IRPF retenido (111)</div><div class="val">${eur0(irpf.retainedByKind.professional)}</div><div class="sub">a autónomos y profesionales</div></div>
+          <div class="counter"><div class="lab">IRPF retenido (115)</div><div class="val">${eur0(irpf.retainedByKind.rent)}</div><div class="sub">en alquileres</div></div>
           <div class="counter${open.length ? " warn" : ""}" id="cExc"><div class="lab">Excepciones abiertas</div><div class="val">${open.length}</div><div class="sub">${exs.length - open.length} justificadas</div></div>
          </div>
          ${extQ.length ? GES_EXT_O + extQ.map((i) => esc(i.number)).join(", ") + GES_EXT_C : ""}
@@ -26325,7 +26433,8 @@
           const step3 = `
          <div class="kpis">
           <div class="kpi ${vat.netCents > 0 ? "warn" : ""}"><div class="lab">IVA neto (303)</div><div class="val">${eur0(vat.netCents)}</div><div class="sub">repercutido ${eur0(vat.outputVatCents)} − soportado ${eur0(vat.inputVatCents)}</div></div>
-          <div class="kpi"><div class="lab">IRPF retenido (111)</div><div class="val">${eur0(irpf.retainedCents)}</div><div class="sub">a autónomos y profesionales</div></div>
+          <div class="kpi"><div class="lab">IRPF retenido (111)</div><div class="val">${eur0(irpf.retainedByKind.professional)}</div><div class="sub">a autónomos y profesionales</div></div>
+          <div class="kpi"><div class="lab">IRPF retenido (115)</div><div class="val">${eur0(irpf.retainedByKind.rent)}</div><div class="sub">en alquileres</div></div>
           <div class="kpi"><div class="lab">Extemporáneos</div><div class="val">${late.length}</div><div class="sub">${late.filter((l) => l.alreadySent).length} ya declarados antes</div></div>
           <div class="kpi"><div class="lab">Consultas abiertas</div><div class="val">${queries.filter((x) => !x.resolvedAt).length}</div><div class="sub">de ${queries.length} en el trimestre</div></div>
          </div>
@@ -29390,7 +29499,7 @@
            <div class="it">Email: ${esc(p.email || "—")}</div>
            <div class="it">Dirección: ${esc(p.billStreet || "—")}</div>
            <div class="it">Población: ${esc(p.billCity || "—")} · Provincia: ${esc(p.billProvince || "—")} · C.P.: ${esc(p.billPostalCode || "—")}</div>
-           <div class="it">IRPF: ${p.irpfApplies ? `aplica ${p.irpfRateBp / 100}%` : "no aplica"} <span class="pill y" title="La retención depende del perfil del proveedor (profesional / empresarial / módulos). Pendiente de confirmar con la gestoría — ver LEGAL_REVIEW.md §3.">A revisar</span></div>
+           <div class="it">IRPF: ${p.irpfApplies ? `aplica ${p.irpfRateBp / 100}%` : "no aplica"}${p.irpfApplies && p.irpfKind ? " · " + esc(IRPF_KIND_LABEL[p.irpfKind]) : ""} <span class="pill y" title="La retención depende del perfil del proveedor (profesional / empresarial / módulos). Pendiente de confirmar con la gestoría — ver LEGAL_REVIEW.md §3.">A revisar</span></div>
            <div class="it">Origen: ${p.leadSource ? esc(erp.listLabel("leadSources", p.leadSource)) : "—"} · Alta: ${p.createdAt ? fmtD(p.createdAt) : "—"}</div>
           </div></div>
          <div class="card"><div class="ch"><h3>Historial</h3>
@@ -29547,6 +29656,7 @@
            )
            .join("")}</select></div>
          <div class="field"><label>IRPF % (si aplica) <span class="pill y">A revisar</span></label><input id="e_irpfr" type="number" min="0" max="47" step="0.5" value="${(p.irpfRateBp || 0) / 100}"></div>
+         <div class="field"><label>Tipo de retención</label><select id="e_irpfk">${IRPF_KIND_OPTS.map(([v, l]) => `<option value="${v}"${(p.irpfKind || "") === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
          <div class="field"><label>Plazo de pago del cliente (días)</label><input id="e_terms" type="number" min="0" max="180" step="1" value="${p.paymentTermsDays != null ? p.paymentTermsDays : erp.companyProfile().paymentTermsDays}"></div>
          <div class="field"><label>Plazo que nos da el proveedor (días)</label><input id="e_supterms" type="number" min="0" max="180" step="1" value="${p.supplierTermsDays != null ? p.supplierTermsDays : 30}"></div>
          <div class="field full" style="font-size:11.5px;color:var(--muted);margin-top:-2px">
@@ -29631,6 +29741,7 @@
                 .filter(Boolean),
               irpfApplies: $("#e_irpf").value === "1",
               irpfRateBp: Math.round((+$("#e_irpfr").value || 0) * 100),
+              irpfKind: $("#e_irpfk") ? $("#e_irpfk").value : p.irpfKind || "",
               /* THIS CUSTOMER'S TERMS, which the engine has always read and no
                  screen ever set. `issueInvoice` resolves `payer || party ||
                  config` and has since it was written, so the per-customer

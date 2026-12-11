@@ -72,6 +72,11 @@
     { key: "kind", lab: "Tipo" },
     { key: "base", lab: "Base imponible" },
     { key: "vatRate", lab: "IVA %" },
+    /* LA RETENCIÓN, opcional. Vacías, manda la ficha del proveedor —que es
+       como la plantilla de siempre sigue funcionando: su fila del alquiler
+       cuadra con el 19 % de la ficha—. Con valor, mandan para ESTA factura. */
+    { key: "irpfRate", lab: "IRPF %" },
+    { key: "irpfAmount", lab: "Importe IRPF" },
     { key: "total", lab: "Total" },
     { key: "dueDate", lab: "Vencimiento" },
   ];
@@ -85,7 +90,7 @@
   /* Los campos que NO se pasan por `text()`: llegan como números de la hoja
      y convertirlos en cadena antes de tiempo es como un flotante de quince
      decimales acabó leído como euros en el importador del banco. */
-  var RAW = { base: 1, total: 1, vatRate: 1, date: 1, dueDate: 1 };
+  var RAW = { base: 1, total: 1, vatRate: 1, irpfRate: 1, irpfAmount: 1, date: 1, dueDate: 1 };
 
   /* ---------- texto ---------- */
 
@@ -395,12 +400,55 @@
       var docKind = stated || serieKind || (credit ? "credit" : "invoice");
       if (docKind === "invoice" && credit) docKind = "credit";
 
-      /* ── EL IVA: del tipo, comprobado contra el total ── */
-      var irpfBp = sup.irpfApplies ? sup.irpfRateBp || 0 : 0;
+      /* ── LA RETENCIÓN: la de la hoja si la trae; si no, la de la ficha ──
+         Un tipo en la hoja manda para esta factura (y se avisa si no es el
+         de la ficha). Un importe sin tipo, de un proveedor cuya ficha no dice
+         ninguno, da el tipo entero que implica. Y un importe se comprueba
+         siempre contra su tipo, al céntimo: si cuadra, se guarda el del papel. */
       var baseAbs = Math.abs(baseC);
+      var fileBp = sup.irpfApplies ? sup.irpfRateBp || 0 : 0;
+      var irpfBp = fileBp;
+      var sheetIrpfBp = toVatBp(r.irpfRate);
+      if (sheetIrpfBp !== null && isNaN(sheetIrpfBp))
+        return err("«" + label + "»: la retención «" + text(r.irpfRate) + "» no es un porcentaje");
+      var sheetIrpfC = text(r.irpfAmount) === "" ? null : ErpImport.toCents(r.irpfAmount);
+      if (text(r.irpfAmount) !== "" && sheetIrpfC == null)
+        return err(
+          "«" + label + "»: el importe de retención «" + text(r.irpfAmount) + "» no es un importe",
+        );
+      if (sheetIrpfC != null) sheetIrpfC = Math.abs(sheetIrpfC);
+      if (sheetIrpfBp !== null) irpfBp = sheetIrpfBp;
+      else if (sheetIrpfC && !fileBp) irpfBp = Math.round((sheetIrpfC * 100) / baseAbs) * 100;
+      var irpfAbs = ErpEngine.pctOf(baseAbs, irpfBp);
+      if (sheetIrpfC != null) {
+        if (Math.abs(sheetIrpfC - irpfAbs) > 1)
+          return err(
+            "«" +
+              label +
+              "»: una retención del " +
+              irpfBp / 100 +
+              " % sobre " +
+              eur(baseAbs) +
+              " es " +
+              eur(irpfAbs) +
+              ", y la hoja dice " +
+              eur(sheetIrpfC),
+          );
+        irpfAbs = sheetIrpfC;
+      }
+      if (sheetIrpfBp !== null && sheetIrpfBp !== fileBp)
+        flags.push(
+          "retención distinta de la ficha del proveedor: " +
+            sheetIrpfBp / 100 +
+            " % en la hoja, " +
+            fileBp / 100 +
+            " % en la ficha",
+        );
+
+      /* ── EL IVA: del tipo, comprobado contra el total ── */
       var totalAbs = totalC == null ? null : Math.abs(totalC);
       var totalFor = function (bp) {
-        return baseAbs + ErpEngine.pctOf(baseAbs, bp) - ErpEngine.pctOf(baseAbs, irpfBp);
+        return baseAbs + ErpEngine.pctOf(baseAbs, bp) - irpfAbs;
       };
       var vatBp = toVatBp(r.vatRate);
       if (vatBp !== null && isNaN(vatBp))
@@ -522,7 +570,6 @@
          soportado que el documento no dice. Si la hoja trae un total que ya
          cuadró con el tipo (±1 céntimo, comprobado arriba), el IVA es el que
          ese total implica; sin total, el calculado. */
-      var irpfAbs = ErpEngine.pctOf(baseAbs, irpfBp);
       var vatAbs =
         totalAbs != null ? totalAbs - baseAbs + irpfAbs : ErpEngine.pctOf(baseAbs, vatBp);
       if (prior) {
@@ -571,6 +618,7 @@
         vatBp: vatBp,
         vatCents: sign * vatAbs,
         irpfBp: irpfBp,
+        irpfCents: sign * irpfAbs,
         totalCents: sign * (baseAbs + vatAbs - irpfAbs),
         flags: flags,
       });
@@ -619,6 +667,8 @@
               "Factura",
               "44,53",
               "21",
+              "",
+              "",
               "53,88",
               "",
             ],
@@ -631,6 +681,8 @@
               "",
               "72,80",
               "21",
+              "",
+              "",
               "88,09",
               "",
             ],
@@ -643,6 +695,8 @@
               "Factura",
               "750,00",
               "21",
+              "19",
+              "142,50",
               "765,00",
               "",
             ],
@@ -693,6 +747,10 @@
             baseCents: c.baseCents,
             vatBp: c.vatBp,
             vatCents: c.vatCents,
+            /* Stated, not left to the profile: the plan may have taken it
+               from the sheet, and what was shown is what gets registered. */
+            irpfBp: c.irpfBp,
+            irpfCents: c.irpfCents,
             allocations: [],
           },
           user,

@@ -5042,3 +5042,15 @@ pending work to prod»). Navegador local 961/961; en `6745b6c`, CI, Site E2E y
 Deploy en verde; Deploy con `release` (run 47352239439): imágenes, smoke,
 promoción y verify en verde. Sin migración nueva: la casilla que falta se lee
 como marcada, así que volver atrás no exige deshacer nada.
+
+## S184 · La retención de IRPF en las facturas de proveedor
+
+- El modelo ya la tenía; ahora se ve y se puede dar por factura: formulario a
+  mano con %, importe, total del documento y total calculado (refusa si no
+  cuadra); columnas «IRPF %» e «Importe IRPF» en la carga (vacías = la ficha);
+  «Tipo de retención» en la ficha y en la carga de proveedores; columna
+  «Retención» en Facturas registradas y exportación con base, IVA y retención.
+- Gestoría: la retención se separa en modelo 111 (profesionales) y 115
+  (alquileres), en pantalla y en el resumen del paquete.
+- Los cinco casos del prompt cuadran al céntimo (tests/bill-import). Sin
+  migración. En dev; producción sólo con la confirmación expresa del operador.

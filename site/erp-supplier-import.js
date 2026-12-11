@@ -77,6 +77,9 @@
     { key: "email", lab: "Email" },
     { key: "terms", lab: "Días de pago" },
     { key: "irpf", lab: "Retención IRPF %" },
+    /* Profesional o Alquiler: el modelo por el que se ingresa la retención.
+       Opcional — vacía, se deduce de la categoría (ver `withholdingKindOf`). */
+    { key: "irpfKind", lab: "Tipo de retención" },
     { key: "clientNo", lab: "Nº de cliente" },
     { key: "category", lab: "Categoría" },
     { key: "notes", lab: "Notas" },
@@ -124,6 +127,17 @@
    * «este proveedor NO retiene» y sí la apaga. Devuelve null para el vacío y
    * puntos básicos para todo lo demás, que es como el motor guarda `irpfRateBp`.
    */
+  /**
+   * «Profesional» / «Alquiler» (o «111» / «115», o las palabras en catalán):
+   * el código del motor, "" si la celda está vacía, null si dice otra cosa.
+   */
+  function toKind(v) {
+    var f = fold(v);
+    if (!f) return "";
+    if (/^(profesional|professional|111)/.test(f)) return "professional";
+    if (/^(alquiler|arrendamiento|lloguer|arrendament|rent|115)/.test(f)) return "rent";
+    return null;
+  }
   function toBp(v) {
     var s = text(v).replace(/%/g, "").replace(/\s/g, "");
     if (!s) return null;
@@ -313,6 +327,13 @@
           row: r.row,
           msg: "«" + name + "»: la retención «" + r.irpf + "» no es un porcentaje",
         });
+      var kind = toKind(r.irpfKind);
+      if (kind === null)
+        return plan.errors.push({
+          row: r.row,
+          msg:
+            "«" + name + "»: Tipo de retención «" + r.irpfKind + "» — pon Profesional o Alquiler",
+        });
       var days = toDays(r.terms);
       if (days !== null && isNaN(days))
         return plan.errors.push({
@@ -361,6 +382,7 @@
           phone: text(r.phone),
           aliases: aliasesOf(r, name),
           irpfBp: bp,
+          irpfKind: kind,
           termsDays: days,
           clientNo: text(r.clientNo),
           notes: text(r.notes),
@@ -380,6 +402,8 @@
         if (wasBp !== bp)
           changes.push({ field: "irpfRateBp", from: String(wasBp), to: String(bp) });
       }
+      if (kind && (hit.irpfKind || "") !== kind)
+        changes.push({ field: "irpfKind", from: hit.irpfKind || "", to: kind });
       var ph = phoneField(r.phone);
       if (ph && text(hit[ph.field]) !== ph.value)
         changes.push({ field: ph.field, from: text(hit[ph.field]), to: ph.value });
@@ -416,6 +440,7 @@
         role: newRoles.length ? role : "",
         aliases: newAliases,
         irpfBp: bp,
+        irpfKind: kind,
         termsDays: days,
       };
       if (changes.length) plan.updates.push(entry);
@@ -507,6 +532,7 @@
           "",
           "30",
           "",
+          "",
           "56619894",
           "Material de construcción",
           "",
@@ -526,6 +552,7 @@
           "30",
           "",
           "",
+          "",
           "Material de construcción",
           "",
         ],
@@ -543,6 +570,7 @@
           "",
           "30",
           "19",
+          "Alquiler",
           "",
           "Alquiler",
           "Retiene IRPF: el total de su factura no sale de base + IVA",
@@ -578,6 +606,7 @@
           p.irpfApplies = c.irpfBp > 0;
           p.irpfRateBp = c.irpfBp;
         }
+        if (c.irpfKind) p.irpfKind = c.irpfKind;
         if (c.termsDays !== null) p.supplierTermsDays = c.termsDays;
         var ph = phoneField(c.phone);
         if (ph) p[ph.field] = ph.value;
@@ -607,6 +636,7 @@
           patch.irpfApplies = u.irpfBp > 0;
           patch.irpfRateBp = u.irpfBp;
         }
+        if (u.irpfKind) patch.irpfKind = u.irpfKind;
         if (u.termsDays !== null) patch.supplierTermsDays = u.termsDays;
         var uph = phoneField(u.phone);
         if (uph) patch[uph.field] = uph.value;
@@ -631,6 +661,7 @@
     plantilla: plantilla,
     toPartyType: toPartyType,
     toBp: toBp,
+    toKind: toKind,
     toDays: toDays,
     fold: fold,
   };

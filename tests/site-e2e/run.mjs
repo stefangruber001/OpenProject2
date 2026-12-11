@@ -4043,6 +4043,98 @@ async function testSupplierBillEntry(browser, base) {
       ok("AP-01: …and a bill typed in by hand is marked «sin documento» in the register");
     else bad("AP-01: documentless bill flagged", JSON.stringify(noDoc));
 
+    /* S184 · THE WITHHOLDING, SHOWN AND CHECKED. A rent of 750 + 21 % VAT
+       with 19 % withheld is owed as 765,00 — and the form used to apply the
+       19 % from the supplier's file without a word. Now the rate arrives in
+       the form, the total it produces is shown, a document total that does
+       not match is refused, and the register says how much was withheld. */
+    const irpf = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const reqDest = erp.requireCostDestination();
+      erp.configureEntity({ requireCostDestination: false });
+      const landlord = erp.addParty(
+        {
+          name: "Arrendador E2E",
+          taxId: "X1234567L",
+          roles: ["supplier"],
+          irpfApplies: true,
+          irpfRateBp: 1900,
+          irpfKind: "rent",
+        },
+        "bo",
+      );
+      billDrawer(null);
+      await sleep(300);
+      const sup = document.getElementById("bd_sup");
+      sup.value = landlord.id;
+      sup.dispatchEvent(new Event("change", { bubbles: true }));
+      await sleep(100);
+      const prefilled = document.getElementById("bd_irpf").value;
+      const set = (id, v) => {
+        const el = document.getElementById(id);
+        el.value = v;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      document.getElementById("bd_num").value = "E2E-IRPF-1";
+      set("bd_base", "750");
+      set("bd_vat", "157.50");
+      set("bd_total", "907.50");
+      await sleep(100);
+      const calc = document.getElementById("bd_calc").value;
+      const withheld = document.getElementById("bd_irpfC").value;
+      const flagged = /No cuadra/.test(document.getElementById("bd_totnote").textContent);
+      // Allocated, so the only thing left to refuse is the total.
+      billAlloc = [{ overheadCategory: "rent", kind: "material", amountCents: 75000 }];
+      const n0 = erp.state.bills.length;
+      document.getElementById("bd_go").click();
+      await sleep(300);
+      const refused = erp.state.bills.length === n0;
+      set("bd_total", "765");
+      billAlloc = [{ overheadCategory: "rent", kind: "material", amountCents: 75000 }];
+      document.getElementById("bd_go").click();
+      await sleep(400);
+      const b = erp.state.bills.find((x) => x.number === "E2E-IRPF-1");
+      goTab("supplier-invoices", "_supplierBills");
+      await sleep(600);
+      const q = document.getElementById("sbQ");
+      q.value = "E2E-IRPF-1";
+      q.dispatchEvent(new Event("input"));
+      await sleep(400);
+      const rowText = [...document.querySelectorAll("table.mlist tbody tr[data-id]")]
+        .map((tr) => tr.textContent)
+        .join(" ");
+      q.value = "";
+      q.dispatchEvent(new Event("input"));
+      const split = erp.irpfSummary(ErpEngine.quarterOf(b ? b.date : erp.today));
+      erp.configureEntity({ requireCostDestination: reqDest });
+      return {
+        prefilled,
+        calc,
+        withheld,
+        flagged,
+        refused,
+        stored: b ? [b.irpfBp, b.irpfCents, b.vatCents, b.totalCents].join("/") : null,
+        kind: b ? erp.withholdingKindOf(b) : null,
+        inList: /142,50/.test(rowText) && /765,00/.test(rowText),
+        rent: split.retainedByKind.rent,
+      };
+    });
+    if (
+      irpf.prefilled === "19" &&
+      irpf.calc === "765.00" &&
+      irpf.withheld === "142.50" &&
+      irpf.flagged &&
+      irpf.refused &&
+      irpf.stored === "1900/14250/15750/76500" &&
+      irpf.kind === "rent" &&
+      irpf.inList &&
+      irpf.rent >= 14250
+    )
+      ok(
+        "S184: the bill form brings the supplier's 19 %, shows 765,00, refuses a document total that does not match, and the register shows −142,50 as rent",
+      );
+    else bad("S184: withholding on the bill form", JSON.stringify(irpf));
+
     // ── a photographed document becomes that invoice ──
     const capId = await pg.evaluate(() => {
       const sup = erp.state.parties.find((p) =>

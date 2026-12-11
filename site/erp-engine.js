@@ -925,6 +925,8 @@
   };
 
   // MDM-02: mandatory identification to invoice or contract
+  /** The two returns a supplier's withholding can be paid through. */
+  const WITHHOLDING_KINDS = ["professional", "rent"];
   const MANDATORY_TO_INVOICE = [
     "name",
     "taxId",
@@ -2721,6 +2723,11 @@
           vatRegime: "standard",
           irpfApplies: false,
           irpfRateBp: 0, // MDM-07
+          /* WHICH RETURN the withholding is paid through: a professional's
+             fee goes on one quarterly form and a landlord's rent on another,
+             and the adviser needs the two figures apart. "" means "not said",
+             and `withholdingKindOf` infers it — see there. */
+          irpfKind: "",
           bank: null, // MDM-08 {bank,branch,holder,iban} — change-logged
           registry: "", // MDM-11
           active: true,
@@ -2820,6 +2827,8 @@
         this.setBillingParent(p.id, patch.billingParentId || null, user);
         delete patch.billingParentId;
       }
+      // Only the two returns there are, or "" for «infer it».
+      if ("irpfKind" in patch && !WITHHOLDING_KINDS.includes(patch.irpfKind)) patch.irpfKind = "";
       Object.assign(p, patch);
       this._log(user, "updateParty", p.code);
       return p;
@@ -9338,7 +9347,58 @@
       const vatCents =
         b.vatCents != null ? cents(b.vatCents) : pctOf(baseCents, b.vatBp != null ? b.vatBp : 2100);
       const irpfBp = b.irpfBp != null ? b.irpfBp : supplier.irpfApplies ? supplier.irpfRateBp : 0; // AP-07 from profile
-      const irpfCents = pctOf(baseCents, irpfBp);
+      /* THE AMOUNT ON THE PAPER, WHEN SOMEBODY TYPED IT. The rate is what the
+         record keeps; the amount is what the document prints. They must agree
+         to the cent, and when they do the printed one is kept — the same rule
+         as the tax amount: the paper is already in somebody's books. */
+      let irpfCents = pctOf(baseCents, irpfBp);
+      if (b.irpfCents != null) {
+        const typed = cents(b.irpfCents);
+        if (Math.abs(typed - irpfCents) > 1)
+          throw new Error(
+            "The withholding does not match its rate: " +
+              irpfBp / 100 +
+              "% of " +
+              baseCents +
+              "c is " +
+              irpfCents +
+              "c, not " +
+              typed +
+              "c",
+          );
+        irpfCents = typed;
+      }
+      /* AND THE DOCUMENT'S TOTAL, when the caller has it. Checked, never used
+         to compute anything: a total that does not come out of base + tax −
+         withholding means one of the three was typed wrong, and saying so
+         before the bill exists is the whole point. */
+      if (b.expectTotalCents != null) {
+        const want = cents(b.expectTotalCents);
+        const got = baseCents + vatCents - irpfCents;
+        if (Math.abs(want - got) > 1)
+          throw new Error(
+            "The figures do not add up to the document's total: " +
+              baseCents +
+              "c + " +
+              vatCents +
+              "c − " +
+              irpfCents +
+              "c is " +
+              got +
+              "c, not " +
+              want +
+              "c",
+          );
+      }
+      /* The return it goes on is stamped only when somebody SAID it — on the
+         bill or on the supplier. An inferred one is left to be inferred on
+         read, so correcting the supplier's file later corrects every bill
+         that never had an answer of its own. */
+      const kindSaid = WITHHOLDING_KINDS.includes(b.irpfKind)
+        ? b.irpfKind
+        : WITHHOLDING_KINDS.includes(supplier.irpfKind)
+          ? supplier.irpfKind
+          : "";
       const rec = Object.assign(
         {
           id: this._id("bil"),
@@ -9351,6 +9411,7 @@
           vatCents,
           irpfBp,
           irpfCents,
+          irpfKind: irpfCents ? kindSaid : "",
           totalCents: baseCents + vatCents - irpfCents,
           // AP-02 {projectId|overheadCategory, chapterNum, kind, amountCents,
           // accountCode}. Gap 13's field is resolved here so a bill registered
@@ -9482,6 +9543,8 @@
           baseCents,
           vatCents: o.vatCents != null ? cents(o.vatCents) : cents(cf.vatCents),
           irpfBp: o.irpfBp,
+          irpfCents: o.irpfCents,
+          expectTotalCents: o.expectTotalCents,
           capId: c.id,
           allocations: scaled,
           docRef: o.docRef || c.stdName || null,
@@ -12769,15 +12832,39 @@
     irpfSummary(quarter) {
       // GES-04
       const inQ = (d) => quarterOf(d) === quarter;
-      const retained = sum(
-        this.state.bills.filter((b) => inQ(b.date) && b.irpfCents > 0),
-        (b) => b.irpfCents,
-      );
+      const held = this.state.bills.filter((b) => inQ(b.date) && b.irpfCents > 0);
+      const retained = sum(held, (b) => b.irpfCents);
+      /* Split by the return each one is paid through: professionals' fees on
+         one quarterly form, rent on another. The two always add up to
+         `retainedCents`, which every existing reader keeps using. */
+      const retainedByKind = { professional: 0, rent: 0 };
+      for (const b of held) retainedByKind[this.withholdingKindOf(b)] += b.irpfCents;
       const suffered = sum(
         this.state.invoices.filter((i) => inQ(i.date) && i.irpfCents > 0),
         (i) => i.irpfCents,
       );
-      return { quarter, retainedCents: retained, sufferedCents: suffered };
+      return { quarter, retainedCents: retained, retainedByKind, sufferedCents: suffered };
+    }
+    /**
+     * Which return a bill's withholding goes on: "professional" or "rent",
+     * or "" for a bill that withholds nothing.
+     *
+     * What somebody SAID wins — on the bill, then on the supplier's file.
+     * Otherwise it is inferred, never stored: a supplier filed under a rent
+     * category, or a bill booked to the rent overhead, is rent; anything else
+     * that withholds is a professional's fee, which is by far the common case.
+     * Inferring on read is what lets the supplier's file be corrected once and
+     * every earlier bill follow it.
+     */
+    withholdingKindOf(bill) {
+      if (!bill || !bill.irpfCents) return "";
+      if (WITHHOLDING_KINDS.includes(bill.irpfKind)) return bill.irpfKind;
+      const p = this.state.parties.find((x) => x.id === bill.supplierId);
+      if (p && WITHHOLDING_KINDS.includes(p.irpfKind)) return p.irpfKind;
+      const rentish = /alquiler|arrendamiento|lloguer|arrendament|\brent\b/i;
+      if (p && rentish.test(String(p.category || ""))) return "rent";
+      if ((bill.allocations || []).some((a) => a.overheadCategory === "rent")) return "rent";
+      return "professional";
     }
     /**
      * The quarter's recorded invoices — the ones issued before this system.
@@ -13172,6 +13259,7 @@
           totalCents: sg * b.totalCents,
           irpfBp: b.irpfBp,
           irpfCents: sg * b.irpfCents,
+          irpfKind: this.withholdingKindOf(b),
           dueDate: b.dueDate,
           paidCents: sg * (b.totalCents - this.billOutstandingCents(b.id)),
           // The supplier's own number for the document, beside the fiscal one.
@@ -15853,6 +15941,7 @@
     LISTS,
     LIST_DEFAULTS,
     LIST_KINDS,
+    WITHHOLDING_KINDS,
     // The hand-typed half of the code proposal. `suggestListCode` is a method
     // because it has to look at what is already taken; this one is pure, and
     // the screen needs it on the save path — where the operator may have

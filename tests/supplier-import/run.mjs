@@ -381,6 +381,51 @@ function plantillaRows() {
   is(p.roles.indexOf("subcontractor") !== -1, "«Subcontrata» es el rol subcontractor", p.roles);
 }
 
+/* ---------- S184 · el tipo de retención: profesional o alquiler ----------
+   Opcional. La plantilla trae «Alquiler» en la fila del arrendador; vacía,
+   se deduce. Lo que no es ninguna de las dos no entra. */
+{
+  const erp = freshErp();
+  const rows = plantillaRows();
+  const p = S.planProveedores(erp, rows);
+  const alq = p.creates.find((c) => c.taxId === "E16698854");
+  is(alq && alq.irpfKind === "rent", "la fila del alquiler de la plantilla dice «Alquiler»");
+  S.applyProveedores(erp, p, "t");
+  const party = erp.state.parties.find((x) => x.taxId === "E16698854");
+  is(party && party.irpfKind === "rent", "…y la ficha creada lo guarda");
+  const big = erp.state.parties.find((x) => x.taxId === "B88430459");
+  is(big && big.irpfKind === "", "vacía, la ficha no dice nada y se deducirá");
+  is(
+    S.toKind("Profesional") === "professional" &&
+      S.toKind("115") === "rent" &&
+      S.toKind("lloguer") === "rent" &&
+      S.toKind("") === "" &&
+      S.toKind("módulos") === null,
+    "se lee Profesional, Alquiler, sus números de modelo y el catalán; lo demás no",
+  );
+  const bad = S.planProveedores(
+    freshErp(),
+    rows.slice(0, 1).map((r) => Object.assign({}, r, { irpfKind: "módulos" })),
+  );
+  is(
+    bad.errors.length === 1 && /Profesional o Alquiler/.test(bad.errors[0].msg),
+    "un tipo que no es ninguno de los dos no entra, y dice cuáles valen",
+    JSON.stringify(bad.errors),
+  );
+  // Second pass: the sheet now says Profesional for the landlord → an update.
+  const again = S.planProveedores(
+    erp,
+    rows.map((r) =>
+      r.taxId === "E16698854" ? Object.assign({}, r, { irpfKind: "Profesional" }) : r,
+    ),
+  );
+  const up = again.updates.find((u) => u.taxId === "E16698854" || u.name === party.name);
+  is(
+    up && up.changes.some((c) => c.field === "irpfKind" && c.to === "professional"),
+    "cambiarlo en la hoja es un cambio que la vista previa enseña",
+  );
+}
+
 /* ---------- informe ---------- */
 const failed = checks.filter((c) => !c.pass);
 console.log("\n──── hoja de proveedores ────\n");

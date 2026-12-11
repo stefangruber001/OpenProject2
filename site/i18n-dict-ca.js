@@ -5380,6 +5380,26 @@ window.CANEI_DICT.ca = {
   "Registrar facturas emitidas antes de la plataforma está desactivado. Se activa en Configuración › Empresa.":
     "Registrar factures emeses abans de la plataforma està desactivat. S'activa a Configuració › Empresa.",
   "Buscar por proveedor, número, NIF o importe…": "Cerca per proveïdor, número, NIF o import…",
+  // S184 · la retención de IRPF en las facturas de proveedor, a la vista.
+  "Total del documento (€)": "Total del document (€)",
+  "Total calculado (€)": "Total calculat (€)",
+  "Tipo de retención": "Tipus de retenció",
+  "Según la categoría": "Segons la categoria",
+  "Profesional (modelo 111)": "Professional (model 111)",
+  "Alquiler (modelo 115)": "Lloguer (model 115)",
+  "Tipo retención": "Tipus retenció",
+  "Alquiler (115)": "Lloguer (115)",
+  "Profesional (111)": "Professional (111)",
+  "Profesionales (modelo 111)": "Professionals (model 111)",
+  "Alquileres (modelo 115)": "Lloguers (model 115)",
+  "Base + IVA − retención no da el total del documento. Revisa las cifras con la factura.":
+    "Base + IVA − retenció no dona el total del document. Revisa les xifres amb la factura.",
+  "IRPF retenido (115)": "IRPF retingut (115)",
+  "en alquileres": "en lloguers",
+  Retención: "Retenció",
+  "IRPF %": "IRPF %",
+  "Importe IRPF": "Import IRPF",
+  "Cuota IVA": "Quota IVA",
   // S181 · los cafés: una categoría para comidas y un motivo de verdad.
   "Comidas y dietas": "Àpats i dietes",
   "Tique de caja, sin factura": "Tiquet de caixa, sense factura",

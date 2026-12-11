@@ -822,7 +822,10 @@ function xlsx(sheets) {
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
 }
 {
-  const head = B.FACTURA_COLUMNS.map((c) => c.lab);
+  /* The header of the template as it was BEFORE the withholding columns:
+     a sheet filled in the old format still imports, because columns are
+     found by name, not by position. */
+  const head = B.FACTURA_COLUMNS.filter((c) => !/^irpf/.test(c.key)).map((c) => c.lab);
   const shead = B.SERIE_COLUMNS.map((c) => c.lab);
   const inv = [
     head,
@@ -857,6 +860,147 @@ function xlsx(sheets) {
   is(
     p.creates[0] && p.creates[0].totalCents === -8809,
     "y la serie leída del fichero hace su trabajo",
+  );
+}
+
+/* ---------- 10 · LA RETENCIÓN, FACTURA A FACTURA (S184) ----------
+
+   Los casos reales del T4, con los terceros particulares sustituidos por
+   otros de prueba (el arrendador y BigMat ya estaban aquí). Todos tienen que
+   cuadrar al céntimo, y la plantilla anterior —sin columnas de retención—
+   tiene que seguir funcionando: vacías, manda la ficha del proveedor. */
+{
+  const ARQ = "00000000T"; // una profesional que retiene el 15 %
+  const SIN = "11111111H"; // un profesional sin retención
+  const erp = freshErp();
+  erp.addParty(
+    {
+      name: "Arquitecta de prueba",
+      taxId: ARQ,
+      roles: ["supplier"],
+      irpfApplies: true,
+      irpfRateBp: 1500,
+    },
+    "t",
+  );
+  erp.addParty({ name: "Profesional sin retención", taxId: SIN, roles: ["supplier"] }, "t");
+  const alq = erp.state.parties.find((x) => x.taxId === ALQ);
+  erp.updateParty(alq.id, { irpfKind: "rent" }, "t");
+  const R = (o) => row(Object.assign({ kind: "Factura", vatRate: "21" }, o));
+  const rows = [
+    R({ supplierTaxId: ALQ, number: "9", base: "750,00", total: "765,00" }),
+    R({
+      supplierTaxId: ALQ,
+      number: "7",
+      base: "750,00",
+      irpfRate: "19",
+      irpfAmount: "142,50",
+      total: "765,00",
+    }),
+    R({ supplierTaxId: ARQ, number: "03-2026", base: "2800,00", total: "2968,00" }),
+    R({ supplierTaxId: SIN, number: "2026-001", base: "900,00", total: "1089,00" }),
+    R({
+      supplierTaxId: BIG,
+      number: "00002-2026/A2101/00014649",
+      base: "44,53",
+      total: "53,88",
+      kind: "",
+    }),
+  ];
+  const p = plan(erp, rows);
+  is(
+    !p.errors.length && p.creates.length === 5,
+    "los cinco casos se planifican sin errores",
+    JSON.stringify(p.errors),
+  );
+  const by = (num) => p.creates.find((c) => c.number === num) || { flags: [] };
+  const fig = (c) => [c.baseCents, c.vatCents, c.irpfCents, c.totalCents].join("/");
+  is(
+    fig(by("9")) === "75000/15750/14250/76500",
+    "alquiler nº 9, columnas vacías: la ficha da el 19 % → 765,00",
+    fig(by("9")),
+  );
+  is(
+    fig(by("7")) === "75000/15750/14250/76500",
+    "alquiler nº 7 con 19 % y 142,50 escritos: el mismo resultado",
+    fig(by("7")),
+  );
+  is(
+    !by("7").flags.length,
+    "…y sin aviso, porque la hoja dice lo mismo que la ficha",
+    JSON.stringify(by("7").flags),
+  );
+  is(
+    fig(by("03-2026")) === "280000/58800/42000/296800",
+    "profesional al 15 %: 2.800 + 588 − 420 = 2.968,00",
+    fig(by("03-2026")),
+  );
+  is(
+    fig(by("2026-001")) === "90000/18900/0/108900",
+    "sin retención: 900 + 189 = 1.089,00",
+    fig(by("2026-001")),
+  );
+  is(
+    fig(by("00002-2026/A2101/00014649")) === "4453/935/0/5388",
+    "regresión: BigMat 44,53 al 21 % sigue dando 53,88",
+    fig(by("00002-2026/A2101/00014649")),
+  );
+  const done = B.applyFacturas(erp, p, "t");
+  is(
+    done.created === 5 && !done.failed.length,
+    "y se registran las cinco",
+    JSON.stringify(done.failed),
+  );
+  const bill = (num) => erp.state.bills.find((b) => b.number === num);
+  is(
+    ["9", "7", "03-2026", "2026-001", "00002-2026/A2101/00014649"].every(
+      (num) => erp.billOutstandingCents(bill(num).id) === bill(num).totalCents,
+    ) && bill("9").totalCents === 76500,
+    "lo pendiente —lo que se concilia con el banco— es el total DESPUÉS de la retención",
+  );
+  const sum = erp.irpfSummary("2026-Q4");
+  is(
+    sum.retainedByKind.rent === 28500 &&
+      sum.retainedByKind.professional === 42000 &&
+      sum.retainedCents === 70500,
+    "el resumen separa alquileres (285,00) y profesionales (420,00)",
+    JSON.stringify(sum),
+  );
+}
+
+/* ---------- 11 · la columna de retención manda, y se comprueba ---------- */
+{
+  const SIN = "11111111H";
+  const erp = freshErp();
+  erp.addParty({ name: "Profesional sin retención", taxId: SIN, roles: ["supplier"] }, "t");
+  const R = (o) =>
+    row(Object.assign({ supplierTaxId: SIN, kind: "Factura", vatRate: "21", base: "2800,00" }, o));
+  const a = R({ number: "A-1", irpfRate: "15", total: "2968,00" });
+  const b = R({ number: "A-2", irpfAmount: "420,00", total: "2968,00" });
+  const c = R({ number: "A-3", irpfRate: "15", irpfAmount: "400,00", total: "2968,00" });
+  const d = R({ number: "A-4", irpfRate: "quince", total: "2968,00" });
+  const e = R({ number: "A-5", total: "2968,00" });
+  const p = plan(erp, [a, b, c, d, e]);
+  const ca = p.creates.find((x) => x.number === "A-1");
+  is(
+    ca && ca.irpfCents === 42000 && /distinta de la ficha/.test(ca.flags.join(" ")),
+    "un tipo en la hoja manda para esa factura, y avisa si la ficha dice otro",
+  );
+  const cb = p.creates.find((x) => x.number === "A-2");
+  is(
+    cb && cb.irpfBp === 1500 && cb.irpfCents === 42000,
+    "sólo el importe, sin tipo en la ficha: el tipo entero que implica",
+  );
+  is(
+    /la hoja dice 400,00/.test(errOf(p, c)),
+    "un importe que no es su tipo sobre la base no entra",
+    errOf(p, c),
+  );
+  is(/no es un porcentaje/.test(errOf(p, d)), "un tipo que no es un número no entra", errOf(p, d));
+  is(
+    /total/.test(errOf(p, e)),
+    "y sin retención, un total que la lleva no cuadra: no entra",
+    errOf(p, e),
   );
 }
 
