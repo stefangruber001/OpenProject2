@@ -5054,3 +5054,13 @@ como marcada, así que volver atrás no exige deshacer nada.
   (alquileres), en pantalla y en el resumen del paquete.
 - Los cinco casos del prompt cuadran al céntimo (tests/bill-import). Sin
   migración. En dev; producción sólo con la confirmación expresa del operador.
+
+`0165b35` (S184: la retención de IRPF a la vista, tipo 111/115) liberado a
+producción el 11/12 por orden expresa del operador («yes, take the backup and
+release it»), tras la petición de confirmación que su prompt exigía (migración,
+copia, vuelta atrás). Copia previa: Ops `backup-now` (run 48847307070) →
+`canei-erp-2026-12-11T18-26-54Z.dump.age`, 20,1 MB, en línea con la nocturna.
+Navegador local 962/962; en `0165b35`, CI, Site E2E y Deploy en verde; Deploy
+con `release` (run 48847471569): imágenes, smoke, promoción y verify en verde.
+Sin migración: volver atrás es revertir `0165b35` y liberar, o fijar
+`sha-6745b6c` en el servidor (docs/HANDOVER-OPS.md).
