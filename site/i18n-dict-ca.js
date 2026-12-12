@@ -5400,6 +5400,18 @@ window.CANEI_DICT.ca = {
   "IRPF %": "IRPF %",
   "Importe IRPF": "Import IRPF",
   "Cuota IVA": "Quota IVA",
+  // B3/B5 · Obras: finalizadas y eliminar una obra vacía.
+  Finalizadas: "Finalitzades",
+  Finalizada: "Finalitzada",
+  "Eliminar obra": "Eliminar obra",
+  "Obra eliminada": "Obra eliminada",
+  "Tiene contrato: no se puede eliminar.": "Té contracte: no es pot eliminar.",
+  "Ya tiene avance registrado: no se puede eliminar.": "Ja té avanç registrat: no es pot eliminar.",
+  "Ya tiene diario de obra: no se puede eliminar.": "Ja té diari d'obra: no es pot eliminar.",
+  "Ya tiene documentos, costes, horas o adicionales asociados: no se puede eliminar.":
+    "Ja té documents, costos, hores o addicionals associats: no es pot eliminar.",
+  "La obra se elimina con su planificación. El presupuesto sigue aceptado y puede volver a abrir la obra.":
+    "L'obra s'elimina amb la seva planificació. El pressupost continua acceptat i pot tornar a obrir l'obra.",
   // A6 · extras aceptados al pie del presupuesto.
   Extras: "Extres",
   "Extras aceptados": "Extres acceptats",

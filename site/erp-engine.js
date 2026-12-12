@@ -12855,6 +12855,61 @@
       );
       return bills + movs;
     }
+    /**
+     * Is the work done? Derived, never stored (B5).
+     *
+     * The operator (24/11, 26/11): a job at 100 % should read as finished and
+     * move to its own tab. That is NOT `closeProject`, which completes the
+     * contract, starts the warranty clocks and fixes the final margin — a
+     * decision with money in it that a progress bar must not take. So
+     * «finished» is read off the progress every time, and goes away again if a
+     * line is reopened; closing stays a deliberate act.
+     */
+    projectFinished(projectId) {
+      const p = this.project(projectId);
+      return !p.closed && this.projectProgressPct(projectId) >= 100;
+    }
+    /**
+     * Why a job cannot be deleted, or null when it can (B3).
+     *
+     * Accepting a budget opens its job by itself, so a job can exist that
+     * nobody meant to start (P-2026-0026). It may go while it is still EMPTY:
+     * no contract, no progress, no diary, and nothing anywhere in the
+     * workspace naming it — an invoice, a cost, hours, a purchase, an
+     * adicional, a change order. Any reference at all blocks, found by
+     * looking for the job's id in every record rather than by listing the
+     * collections that hold one today, so a collection added later blocks too
+     * instead of being orphaned. Its schedule and the audit trail are not
+     * references to the work: the schedule goes with it, the trail stays.
+     */
+    projectDeleteBlock(projectId) {
+      const p = this.project(projectId);
+      if (p.contractId || this.state.contracts.some((c) => c.projectId === projectId))
+        return "has-contract";
+      if (this.projectProgressPct(projectId) > 0) return "has-progress";
+      if ((p.diary || []).length) return "has-diary";
+      const skip = new Set(["projects", "audit", "plans"]);
+      const names = (v) => {
+        if (v === projectId) return true;
+        if (Array.isArray(v)) return v.some(names);
+        if (v && typeof v === "object") return Object.values(v).some(names);
+        return false;
+      };
+      for (const [k, v] of Object.entries(this.state))
+        if (!skip.has(k) && names(v)) return "has-records";
+      return null;
+    }
+    /** Delete an empty job; the accepted budget stays and can open it again. */
+    deleteProject(projectId, user) {
+      const p = this.project(projectId);
+      const block = this.projectDeleteBlock(projectId);
+      if (block) throw new Error("This job cannot be deleted: " + block);
+      this.state.projects = this.state.projects.filter((x) => x.id !== projectId);
+      if (this.state.plans && typeof this.state.plans === "object")
+        delete this.state.plans[projectId];
+      this._log(user, "deleteProject", p.code);
+      return p;
+    }
     closeProject(projectId, user) {
       // stage 16
       const p = this.project(projectId);

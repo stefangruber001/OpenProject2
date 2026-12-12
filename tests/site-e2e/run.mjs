@@ -88,6 +88,7 @@ async function main() {
     testSupplierBillEntry,
     testVariationBudget,
     testProjectTracking,
+    testObrasLifecycle,
     testInvoicing,
     testInvoiceGenerator,
     testCashFlow,
@@ -316,7 +317,12 @@ async function chooseLang(pg, code) {
 
 async function openJobWithChapters(pg, searchId) {
   const code = await pg.evaluate(() => {
-    const p = erp.state.projects.find((x) => x.baseline && (x.baseline.chapters || []).length);
+    /* One still being worked on, first: since B5 a job at 100 % lives under
+       «Finalizadas», so the default tab of Obras no longer lists it. */
+    const withChapters = (x) => x.baseline && (x.baseline.chapters || []).length;
+    const p =
+      erp.state.projects.find((x) => withChapters(x) && !x.closed && !erp.projectFinished(x.id)) ||
+      erp.state.projects.find(withChapters);
     return p ? p.code : null;
   });
   if (!code) return null;
@@ -7152,6 +7158,117 @@ async function testPresupuestador(browser, base) {
     else bad("COM-03: no console errors", errs.slice(0, 3).join(" | "));
   } catch (e) {
     bad("presupuestador", String(e).slice(0, 200));
+  } finally {
+    await pg.close();
+  }
+}
+
+// ── B3 · an empty obra can be deleted · B5 · a finished obra moves tab.
+async function testObrasLifecycle(browser, base) {
+  const pg = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
+  const errs = [];
+  attachConsole(pg, errs);
+  try {
+    await pg.goto(`${base}/erp.html#progress`, { waitUntil: "networkidle" });
+    await bootedShell(pg);
+    await pg.waitForTimeout(700);
+    const r = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      const rows = () =>
+        [...document.querySelectorAll("#view table.mlist tr.click")].map((t) => t.textContent);
+      const tab = async (k) => {
+        document.querySelector(`[data-ptab="${k}"]`).click();
+        await sleep(400);
+      };
+      // An accepted budget with no contract opens its obra by itself.
+      const cust = erp.state.parties.find(
+        (p) => (p.roles || []).includes("customer") && p.taxId && p.email,
+      );
+      const bud = erp.createBudget({ partyId: cust.id, vatBp: 1000 });
+      const ch = erp.addChapter(bud.id, { name: "E2E obra vacía" });
+      erp.addLine(bud.id, ch.id, {
+        code: "E2E",
+        desc: "Línea e2e",
+        unit: "ud",
+        qtyMilli: 1000,
+        priceCents: 10000,
+        costCents: 0,
+      });
+      const v = erp.currentVersion(bud.id);
+      erp.issueVersion(bud.id, { channel: "email" });
+      erp.acceptVersion(bud.id, v.id, { evidenceRef: "e2e.pdf" });
+      const prj = erp.createProjectFromAcceptance(bud.id, "e2e");
+      render();
+      await sleep(400);
+      const tabs =
+        !!document.querySelector('[data-ptab="open"]') &&
+        !!document.querySelector('[data-ptab="done"]');
+      const listedOpen = rows().some((t) => t.includes(prj.code));
+      // B5: at 100 % it moves to «Finalizadas», without being closed.
+      const line = erp.currentVersion(bud.id).chapters[0].lines[0];
+      erp.markLineProgress(prj.id, line.id, { pct: 100 }, "e2e");
+      render();
+      await sleep(300);
+      const goneFromOpen = !rows().some((t) => t.includes(prj.code));
+      await tab("done");
+      const doneRow = rows().find((t) => t.includes(prj.code)) || "";
+      const finished = /Finalizada/.test(doneRow) && !erp.project(prj.id).closed;
+      // …and with progress it cannot be deleted; without, it can.
+      const blockedWithProgress = erp.projectDeleteBlock(prj.id) === "has-progress";
+      erp.markLineProgress(prj.id, line.id, { pct: 0 }, "e2e");
+      await tab("open");
+      ganttFull = true;
+      setProject(prj.id);
+      await sleep(600);
+      const btn = document.getElementById("gDel");
+      const enabled = !!btn && !btn.disabled;
+      btn && btn.click();
+      await sleep(300);
+      const ok = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent.trim() === "Eliminar" && b !== btn,
+      );
+      ok && ok.click();
+      await sleep(600);
+      const deleted = !erp.state.projects.some((p) => p.id === prj.id);
+      const stillAccepted = !!erp.budget(bud.id).acceptedVersionId;
+      // A job with a contract keeps the button, disabled, with the reason.
+      const withContract = erp.state.projects.find((p) => p.contractId && !p.closed);
+      let contractBlocked = true;
+      if (withContract) {
+        ganttFull = true;
+        setProject(withContract.id);
+        await sleep(500);
+        const b2 = document.getElementById("gDel");
+        contractBlocked = !!b2 && b2.disabled && /contrato/i.test(b2.title);
+        ganttFull = false;
+        render();
+      }
+      return {
+        tabs,
+        listedOpen,
+        goneFromOpen,
+        finished,
+        blockedWithProgress,
+        enabled,
+        deleted,
+        stillAccepted,
+        contractBlocked,
+      };
+    });
+    if (r.tabs && r.listedOpen && r.goneFromOpen && r.finished)
+      ok(
+        "B5: Obras has «En curso» and «Finalizadas»; a job at 100 % moves over as «Finalizada» without being closed",
+      );
+    else bad("B5: finished tab", JSON.stringify(r));
+    if (r.blockedWithProgress && r.enabled && r.deleted && r.stillAccepted && r.contractBlocked)
+      ok(
+        "B3: an empty obra with no contract can be deleted (its budget stays accepted); progress or a contract blocks it",
+      );
+    else bad("B3: delete an empty obra", JSON.stringify(r));
+    if (errs.length === 0) ok("obras lifecycle: no console errors");
+    else bad("obras lifecycle: no console errors", errs.slice(0, 3).join(" | "));
+  } catch (e) {
+    bad("obras lifecycle", String(e).slice(0, 200));
   } finally {
     await pg.close();
   }

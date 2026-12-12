@@ -40,6 +40,7 @@
     "test:prior-invoices": "node tests/prior-invoice-import/run.mjs",
     "test:invoice-progress": "node tests/invoice-progress/run.mjs",
     "test:budget-extras": "node tests/budget-extras/run.mjs",
+    "test:project-lifecycle": "node tests/project-lifecycle/run.mjs",
     "test:mailbox": "tsx tests/mailbox/run.mts",
     "test:numbering": "node tests/numbering/run.mjs"
   },

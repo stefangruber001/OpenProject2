@@ -13344,3 +13344,25 @@ se aceptan, van aparte. **Decisiones:**
 - En pantalla, la columna de la derecha del presupuesto aceptado muestra
   «Extras aceptados» con cada adicional (enlace a él), el presupuesto aceptado y
   el total con extras.
+
+## S194 · Obras: borrar una obra vacía (B3) y «Finalizada» al 100 % (B5) (2026-12-12)
+
+**B3** (notas 13/11, P-2026-0026): aceptar un presupuesto abre su obra solo, así
+que puede existir una obra que nadie quería empezar. **Decisiones:**
+
+- Se puede eliminar mientras esté VACÍA: sin contrato, sin avance, sin diario y
+  sin ningún registro que la nombre (factura, coste, horas, compra, adicional,
+  orden de cambio…). La comprobación busca el id de la obra en todo el
+  documento en vez de listar colecciones, para que una colección futura también
+  bloquee. La planificación se va con ella; la auditoría se queda.
+- El presupuesto sigue aceptado y «Abrir la obra» la vuelve a crear. No se
+  deshace la aceptación: es lo más reversible.
+- Botón «Eliminar obra» en la pantalla de la obra; si no se puede, aparece
+  desactivado y dice por qué.
+
+**B5** (chat 24/11, reunión 26/11): **«Finalizada» se deriva del avance al
+100 %, no se guarda ni cierra la obra.** Cerrar (`closeProject`) completa el
+contrato, arranca las garantías y fija el margen final: una decisión con dinero
+que una barra de avance no debe tomar. Si se reabre una línea, la obra vuelve a
+«En curso». Obras tiene dos pestañas: «En curso» y «Finalizadas» (al 100 % o
+cerradas).

@@ -16994,6 +16994,18 @@
           toast("Exportado a CSV");
         };
       }
+      let projTab = "open"; // B5 · Obras: «En curso» or «Finalizadas»
+      /* A job's state as a pill: closed, finished at 100 % (B5), or active.
+         Three constants and a lookup, not a chain of ternaries between quoted
+         strings — the shape the source audit reads as one sentence. */
+      const PILL_CLOSED = '<span class="pill g">Cerrado</span>';
+      const PILL_FINISHED = '<span class="pill g">Finalizada</span>';
+      const PILL_ACTIVE = '<span class="pill b">Activo</span>';
+      function projStatePill(p) {
+        if (p.closed) return PILL_CLOSED;
+        if (erp.projectFinished(p.id)) return PILL_FINISHED;
+        return PILL_ACTIVE;
+      }
       let projFavs = [],
         projRecents = [];
       function saveProjPrefs() {
@@ -24960,8 +24972,25 @@
             }
           }
           if (ganttFull) return ganttScreen(v);
-          renderMasterList(v, {
-            id: "projects-progress",
+          /* B5 · TWO TABS: the jobs still being worked on, and the ones whose
+             work is done — at 100 % (`projectFinished`) or formally closed.
+             The meeting of 26/11 asked for it; the finished ones used to sit
+             among the live ones until somebody closed them by hand. */
+          const done = (p) => p.closed || erp.projectFinished(p.id);
+          const tabs = `<div class="tabstrip">
+           <button class="tab${projTab === "open" ? " on" : ""}" data-ptab="open">En curso</button>
+           <button class="tab${projTab === "done" ? " on" : ""}" data-ptab="done">Finalizadas</button>
+          </div><div id="prgList"></div>`;
+          v.innerHTML = tabs;
+          v.querySelectorAll("[data-ptab]").forEach(
+            (b) =>
+              (b.onclick = () => {
+                projTab = b.dataset.ptab;
+                render();
+              }),
+          );
+          renderMasterList($("#prgList"), {
+            id: "projects-progress-" + projTab,
             noNew: true,
             ids: {
               q: "prgQ",
@@ -24977,7 +25006,10 @@
             nounPlural: "obras",
             searchPlaceholder: "Buscar por código o cliente…",
             emptyText: "Ninguna obra coincide con la búsqueda.",
-            baseRows: erp.state.projects.slice().reverse(),
+            baseRows: erp.state.projects
+              .slice()
+              .reverse()
+              .filter((p) => (projTab === "done" ? done(p) : !done(p))),
             matches: (p, q) => (p.code + " " + erp.party(p.partyId).name).toLowerCase().includes(q),
             columns: [
               { label: "Código", primary: true, get: (p) => p.code },
@@ -25027,10 +25059,7 @@
               },
               {
                 label: "Estado",
-                html: (p) =>
-                  p.closed
-                    ? '<span class="pill g">Cerrado</span>'
-                    : '<span class="pill b">Activo</span>',
+                html: (p) => projStatePill(p),
               },
             ],
             // `setProject` renders on its own, so the flag is set FIRST or the
@@ -35816,9 +35845,24 @@
       }
 
       /** The Gantt, outside the shell — the fourth of §3.1's full-screen surfaces. */
+      /* B3 · why a job cannot be deleted, in the words the button's tooltip
+         uses. Whole sentences, chosen from a table, never assembled. */
+      const PRJ_DEL_BLOCK = {
+        "has-contract": "Tiene contrato: no se puede eliminar.",
+        "has-progress": "Ya tiene avance registrado: no se puede eliminar.",
+        "has-diary": "Ya tiene diario de obra: no se puede eliminar.",
+        "has-records":
+          "Ya tiene documentos, costes, horas o adicionales asociados: no se puede eliminar.",
+      };
       function ganttScreen(v) {
         document.body.classList.add("fs");
         const p = erp.project(gProject);
+        /* B3 · an obra opened by accepting a budget, with nothing behind it
+           yet, can be deleted (P-2026-0026). Anything at all behind it and the
+           button stays, disabled, saying why. */
+        const delBlock = erp.projectDeleteBlock(p.id);
+        const delTitle = delBlock ? PRJ_DEL_BLOCK[delBlock] || delBlock : "";
+        const delBtn = `<button class="btn sm danger" id="gDel"${delBlock ? ` disabled title="${esc(delTitle)}"` : ""}>Eliminar obra</button>`;
         v.innerHTML = `<div class="pb">
           <div class="pbbar">
             <!-- PK4-A: the only way back, now that the panel between the list and
@@ -35831,7 +35875,7 @@
                  so a project could not have a deadline for a variation to extend. -->
             <label class="tag" style="display:flex;gap:6px;align-items:center">Fin previsto
               <input type="date" id="gEnd" value="${esc((p.dates && p.dates.targetEnd) || "")}" style="font:inherit;border:1px solid var(--line);border-radius: 0;padding:2px 6px;background:var(--paper);color:var(--ink)"></label>
-            <div class="acts"><span class="tag">Avance físico</span></div>
+            <div class="acts"><span class="tag">Avance físico</span>${delBtn}</div>
           </div>
           <div id="gBody" style="flex:1;min-height:0;overflow:auto;padding:12px 14px"></div>
          </div>`;
@@ -35839,6 +35883,20 @@
           ganttFull = false;
           render();
         };
+        if (!delBlock)
+          $("#gDel").onclick = async () => {
+            const yes = await askConfirm("Eliminar obra", {
+              body: "La obra se elimina con su planificación. El presupuesto sigue aceptado y puede volver a abrir la obra.",
+              okLabel: "Eliminar",
+              danger: true,
+            });
+            if (!yes) return;
+            mutate(() => {
+              erp.deleteProject(p.id, "backoffice");
+              ganttFull = false;
+              gProject = null;
+            }, "Obra eliminada");
+          };
         $("#gEnd").onchange = () =>
           mutate(
             () =>

@@ -187,6 +187,11 @@ jobs:
         if: always()
         run: node tests/budget-extras/run.mjs
 
+      # B3 / B5: una obra vacía se puede borrar; al 100 % está finalizada.
+      - name: Job lifecycle (delete an empty job, finished at 100 %)
+        if: always()
+        run: node tests/project-lifecycle/run.mjs
+
       # ORG-04 with the company's own convention: a business already on invoice
       # 56 cannot have a book that restarts at 1.
       - name: Document numbering (shape, starting point, year rule)
@@ -348,8 +353,8 @@ jobs:
       - name: Translation coverage (source literals)
         if: always()
         run: |
-          node tests/i18n/source-audit.mjs --lang en --max 158
-          node tests/i18n/source-audit.mjs --lang ca --max 158
+          node tests/i18n/source-audit.mjs --lang en --max 157
+          node tests/i18n/source-audit.mjs --lang ca --max 157
 
       # THE CEILINGS ARE THE MEASUREMENT, NOT A BUDGET. They were 256 and 335
       # against an actual 239 and 234 — a hundred strings of headroom in

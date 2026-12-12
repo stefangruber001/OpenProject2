@@ -6907,6 +6907,28 @@ window.CANEI_DICT = {
     ["IRPF %", "IRPF %"],
     ["Importe IRPF", "IRPF amount"],
     ["Cuota IVA", "VAT amount"],
+    // B3/B5 · Obras: finalizadas y eliminar una obra vacía.
+    ["Finalizadas", "Finished"],
+    ["Finalizada", "Finished"],
+    ["Eliminar obra", "Delete job"],
+    ["Obra eliminada", "Job deleted"],
+    ["Tiene contrato: no se puede eliminar.", "It has a contract: it cannot be deleted."],
+    [
+      "Ya tiene avance registrado: no se puede eliminar.",
+      "Progress has already been recorded: it cannot be deleted.",
+    ],
+    [
+      "Ya tiene diario de obra: no se puede eliminar.",
+      "It already has a site diary: it cannot be deleted.",
+    ],
+    [
+      "Ya tiene documentos, costes, horas o adicionales asociados: no se puede eliminar.",
+      "It already has documents, costs, hours or additionals linked to it: it cannot be deleted.",
+    ],
+    [
+      "La obra se elimina con su planificación. El presupuesto sigue aceptado y puede volver a abrir la obra.",
+      "The job is deleted with its schedule. The budget stays accepted and can open the job again.",
+    ],
     // A6 · extras aceptados al pie del presupuesto.
     ["Extras", "Extras"],
     ["Extras aceptados", "Accepted extras"],

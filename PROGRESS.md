@@ -5150,3 +5150,13 @@ herramientas de escritura.
   pendientes no. `tests/budget-extras` 14/14 (en CI), navegador A3 + A6.
 - Pendiente de la sesión: A2/C1 (inmueble en los PDF), a la espera de un PDF de
   Puente China.
+
+## S194 · Obras: B3 eliminar obra vacía · B5 finalizadas
+
+- B3: «Eliminar obra» en la pantalla de la obra, sólo si no tiene contrato,
+  avance, diario ni nada asociado; el presupuesto sigue aceptado.
+- B5: pestañas «En curso» / «Finalizadas»; al 100 % pasa a «Finalizada» sin
+  cerrarse. `tests/project-lifecycle` 15/15 (en CI), navegador B3 + B5.
+- Auditoría de traducción 157 (techo bajado de 158 a 157).
+- Pendiente de la sesión: B1 (botones de avance a la izquierda) y B2
+  («Eliminar partida» → adicional negativo).
