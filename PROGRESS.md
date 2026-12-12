@@ -5073,3 +5073,16 @@ Sin migración: volver atrás es revertir `0165b35` y liberar, o fijar
 - Falta la prueba real: el operador añade el conector en su Claude Pro contra
   dev y comprueba que inicia sesión, lista y lee una imagen y un PDF.
 - LEGAL_REVIEW §17 abre la puerta legal antes de producción.
+
+**S185 · resultado de la prueba real (12/12, Claude Pro del operador contra dev): las cuatro
+comprobaciones pasan.** Conector añadido (Claude detectó solo OAuth y el registro
+automático), sesión iniciada, documentos listados, **PDF leído** (Luengo nº 9: NIF,
+750,00 + 157,50 − 142,50 = 765,00, todo correcto) e **imagen leída** (foto de una
+factura de MKB Topping: B19954973, MKB-2026-0607, 336,00 + 70,56 = 406,56; además señaló
+que la línea de descuento del 10 % no está aplicada). El lector antiguo, sobre los dos
+mismos documentos, puso «RECEPTOR» como emisor. Para la sesión 2: marcar «sin archivo»
+los documentos cuyo fichero falta (los de demostración de dev), reducir las fotos antes
+de enviarlas (la de prueba pesaba 5 MB), el panel «Conexiones con Claude» en
+Configuración, la opción de clave en cabecera que propuso Stefan («Add extra header»
+existe en Claude), «Guardar para leer con Claude» sin pasar por el lector antiguo, y las
+herramientas de escritura.
