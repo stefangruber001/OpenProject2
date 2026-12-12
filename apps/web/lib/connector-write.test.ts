@@ -256,14 +256,14 @@ describe("connector write tools (session 3a)", () => {
 /* A job with an accepted budget: two partidas, three subpartidas, each with a
    budgeted cost, built through the engine's own doors. */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-function withJob(opts: { requireSubpartida?: boolean } = {}) {
+function withJob(opts: { requireSubpartida?: boolean; taxId?: string } = {}) {
   const erp: any = ERP.from(JSON.parse(JSON.stringify(store.state)));
   if (opts.requireSubpartida === false) erp.configureEntity({ requireCostSubpartida: false });
   const cust = erp.addParty(
     {
       name: "Cliente de prueba",
       roles: ["customer"],
-      taxId: "12345678Z",
+      taxId: opts.taxId || "12345678Z",
       billStreet: "C/ Prueba 1",
       billPostalCode: "08001",
       billCity: "Barcelona",
@@ -468,6 +468,32 @@ describe("connector allocation (session 3b)", () => {
     const ok = await reg([{ obra_id: prj.code, subpartida_id: muebles.id }]);
     expect(ok.error).toBe(false);
     expect(doc().state.bills[0].allocations[0].chapterNum).toBe("2");
+  });
+
+  it("splits one invoice across two jobs, item by item or by proportion", async () => {
+    const one = withJob();
+    const two = withJob({ taxId: "87654321X" });
+    expect(two.prj.id).not.toBe(one.prj.id);
+    const sup = await supplierId();
+    // 336 € of base: one item of 200 € to job 1; the other 136 €, 25 % / 75 %.
+    const r = await call("registrar_factura", {
+      ...BILL,
+      proveedor_id: sup,
+      asignacion: [
+        { obra_id: one.prj.id, subpartida_id: one.alicatado.id, importe: 200 + 34 },
+        { obra_id: two.prj.id, subpartida_id: two.muebles.id, importe: 102 },
+      ],
+    });
+    expect(r.error).toBe(false);
+    expect(
+      doc().state.bills[0].allocations.map((a: { projectId: string; amountCents: number }) => [
+        a.projectId,
+        a.amountCents,
+      ]),
+    ).toEqual([
+      [one.prj.id, 23400],
+      [two.prj.id, 10200],
+    ]);
   });
 
   it("takes a job without its subpartida when the company allows it", async () => {

@@ -38,6 +38,12 @@ ERP a través del conector «Canei ERP».
       - **Obra + partida + subpartida**, o un **reparto** entre varias (con
         el importe de cada una, que sume la base). Di cuánto queda en la
         subpartida y avísame si este gasto la supera.
+        Un reparto puede ir a varias obras. Si te digo que repartas por
+        artículos de la factura («el alicatado a la obra A, los sanitarios a la
+        B») o por porcentajes («60 / 40»), calcula tú los importes sobre la BASE
+        (sin IVA; si hay un descuento general, repártelo en proporción),
+        redondea al céntimo, ajusta la última fila para que sume exacto y
+        enséñame el cálculo.
         Indica también el tipo de coste (material, mano de obra, subcontrata u
         otros).
    6. **Espera mi «sí» o mis correcciones.** Nunca crees ni registres nada sin
