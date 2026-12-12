@@ -13213,3 +13213,20 @@ C3 (21,01 %) espera la captura de pantalla.
 
 Pruebas: `tests/invoice-progress` 7/7 (nueva, en CI; 2/7 sin el arreglo), una
 comprobación nueva en el navegador; simulación anual 149/149.
+
+## S188 · Subir es sólo subir, donde Claude lee los documentos (2026-12-12)
+
+El operador (12/12): «una vez subido, que lo registre y diga que está subido;
+que quede pendiente; que no entre en la pantalla del lector anterior». La sesión
+2 había dejado el botón «Guardar para leer con Claude» DENTRO de esa pantalla,
+que seguía abriéndose. **Decisiones:**
+
+- **Donde el servidor ofrece el conector**, elegir o fotografiar archivos en
+  Documentos los guarda directamente como pendientes —uno o varios a la vez—,
+  sin ejecutar el lector antiguo ni abrir su pantalla, y avisa «Documento(s)
+  subido(s): pendiente(s) de registrar». Se quita el botón de la sesión 2 y
+  también «Preparar para trabajar sin cobertura», que sólo sirve al lector.
+- **Donde no** (producción hoy), todo sigue igual: sin conector nadie podría
+  leer esos documentos. El flujo nuevo llega a producción con el conector.
+- Sin casilla en Configuración por ahora: va atado al conector, que es la
+  opción más reversible. Si hace falta por empresa, es un ajuste pequeño.

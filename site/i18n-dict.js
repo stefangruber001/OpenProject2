@@ -6908,6 +6908,8 @@ window.CANEI_DICT = {
     ["Importe IRPF", "IRPF amount"],
     ["Cuota IVA", "VAT amount"],
     // S186 · conexiones con Claude.
+    ["Documento subido: pendiente de registrar", "Document uploaded: waiting to be registered"],
+    ["Documentos subidos: pendientes de registrar", "Documents uploaded: waiting to be registered"],
     ["Guardar para leer con Claude", "Save for Claude to read"],
     ["Guardado: pendiente de leer con Claude", "Saved: waiting for Claude to read it"],
     ["Conexiones con Claude", "Claude connections"],

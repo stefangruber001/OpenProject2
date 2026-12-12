@@ -6193,6 +6193,46 @@ async function testOlderPhone(browser, base) {
     if (/sin lectura|not read|sense lectura/i.test(kept.badge))
       ok("older phone: …and the badge says nothing was read, rather than claiming an image");
     else bad("older phone: honest badge after a failed read", JSON.stringify(kept.badge));
+
+    /* S188 · WHERE CLAUDE READS THE DOCUMENTS, UPLOADING IS ALL THERE IS.
+       Two files chosen at once become two pending documents, with a message
+       and no reader screen (operator, 12/12). */
+    const direct = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      captureClose();
+      CONNECTOR = { enabled: true };
+      render();
+      await sleep(400);
+      const inp = document.getElementById("capFile");
+      if (!inp) return { input: false };
+      const before = erp.state.captured.length;
+      const dt = new DataTransfer();
+      dt.items.add(window.__makeTextPdf("uno.pdf"));
+      dt.items.add(window.__makeTextPdf("dos.pdf"));
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event("change", { bubbles: true }));
+      await sleep(1200);
+      const added = erp.state.captured.slice(before);
+      const res = {
+        input: true,
+        multiple: inp.multiple,
+        added: added.length,
+        pending: added.every(
+          (c) => c.status === "captured" && !c.billId && !c.confirmed && c.imageRef,
+        ),
+        names: added.map((c) => c.sourcePath).join(","),
+        screen: document.body.classList.contains("fs") || !!document.querySelector("#capSave"),
+        toast:
+          (document.querySelector(".toast") || document.querySelector("#toast") || {})
+            .textContent || "",
+      };
+      CONNECTOR = { enabled: false };
+      render();
+      return res;
+    });
+    if (direct.multiple && direct.added === 2 && direct.pending && !direct.screen)
+      ok("S188: with the connector on, two files upload straight to pending — no reader screen");
+    else bad("S188: direct upload to pending", JSON.stringify(direct));
   } catch (e) {
     bad("older phone (PK10-S1)", String(e).slice(0, 200));
   } finally {

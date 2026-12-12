@@ -21053,7 +21053,6 @@
               )
               .join("")}
            </select>
-           ${CONNECTOR.enabled ? CAP_FOR_CLAUDE_BTN : ""}
            <button class="btn primary sm" id="capSave">Confirmar y guardar</button>
           </div>
          </div>
@@ -21069,8 +21068,6 @@
           w.docType = e.target.value;
         };
         $("#capSave").onclick = captureSave;
-        const forClaude = $("#capForClaude");
-        if (forClaude) forClaude.onclick = captureSaveForClaude;
         captureDocPane();
         captureFormPane();
       }
@@ -21618,51 +21615,48 @@
         return { id: made.id, created: true, name: made.name };
       }
       /** Write the record — the only moment anything reaches the company's data. */
-      /* «GUARDAR PARA LEER CON CLAUDE». The file is stored and the document
-         waits in Documentos as pending — no supplier chosen, nothing confirmed —
-         because the person will have Claude read it through the connector, and
-         filling in fields here that Claude reads anyway is the slow, error-prone
-         half the connector exists to replace. The old reader's guesses travel
-         with the record unconfirmed, as they always have, so nothing is lost.
-         Only offered where the connector is on (`CONNECTOR`). */
-      const CAP_FOR_CLAUDE_BTN =
-        '<button class="btn sm" id="capForClaude" title="Se guarda como pendiente, sin validar: Claude lo leerá a través del conector">Guardar para leer con Claude</button>';
-      function captureSaveForClaude() {
-        const w = capWork,
-          r = w.result;
-        const key = "cap_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
-        ErpStore.putBlob(key, w.file)
-          .then(() => {
-            mutate(() => {
-              erp.captureDocument(
-                {
-                  docType: w.docType,
-                  imageRef: key,
-                  sourcePath: w.file.webkitRelativePath || w.file.name || "",
-                  machineReadable: w.recognised.engine === "pdf-text",
-                  extractable: r
-                    ? {
-                        fields: r.fields.map((f) => ({
-                          key: f.key,
-                          value: f.value,
-                          verdict: f.verdict,
-                          confidence: f.confidence,
-                          raw: f.raw,
-                        })),
-                        profile: r.profile,
-                        engine: w.recognised.engine,
-                      }
-                    : null,
-                },
-                "backoffice",
-              );
-            }, "Guardado: pendiente de leer con Claude");
-          })
-          .then(
-            () => captureClose(),
-            () => toast("⚠ No se ha podido guardar el archivo — el documento no se ha registrado"),
+      /* UPLOAD, AND NOTHING ELSE, where Claude reads the documents.
+         Choosing or photographing files stores each one as a PENDING document
+         and says so — no old reader, no validation screen. The operator asked
+         for exactly that (12/12): «once uploaded it should just register and
+         tell the user that it is uploaded; keep it as pending; do not get in
+         the previous reader screen». Reading, the supplier and the figures are
+         Claude's job through the connector, with the person confirming there.
+         Only where the server offers the connector (`CONNECTOR`); elsewhere the
+         reader and its screen stay as they were, or nothing could read them. */
+      // Only the old reader needs preparing for no signal.
+      const capPrepBtn = () => (CONNECTOR.enabled ? "" : CAP_PREP_BTN);
+      // Several files at once only where nothing reads them here.
+      const capMultiAttr = () => (CONNECTOR.enabled ? CAP_MULTI : "");
+      const CAP_MULTI = " multiple";
+      const CAP_PREP_BTN =
+        '<button class="btn sm" id="capPrep">Preparar para trabajar sin cobertura</button>';
+      async function captureUploadPending(files) {
+        let done = 0;
+        for (const file of files) {
+          const key = "cap_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+          try {
+            await ErpStore.putBlob(key, file);
+          } catch (e) {
+            continue; // the record is only written if the bytes landed
+          }
+          erp.captureDocument(
+            {
+              docType: "supplierInvoice",
+              imageRef: key,
+              sourcePath: file.webkitRelativePath || file.name || "",
+              machineReadable: file.type === "application/pdf",
+            },
+            "backoffice",
           );
+          done++;
+        }
+        if (done) mutate(() => {}, done === 1 ? CAP_UP_ONE : CAP_UP_MANY);
+        if (done < files.length)
+          toast("⚠ No se ha podido guardar el archivo — el documento no se ha registrado");
       }
+      const CAP_UP_ONE = "Documento subido: pendiente de registrar";
+      const CAP_UP_MANY = "Documentos subidos: pendientes de registrar";
 
       function captureSave() {
         const w = capWork,
@@ -25277,9 +25271,8 @@
                      dictionary can carry, and the third time that trap has been
                      walked into on this codebase. */
             leading:
-              `<label class="btn primary sm">＋ Capturar documento<input type="file" id="capFile" accept="image/*,application/pdf" hidden></label>` +
-              `<label class="btn sm">Cámara<input type="file" id="capCam" accept="image/*" capture="environment" hidden></label>` +
-              `<button class="btn sm" id="capPrep">Preparar para trabajar sin cobertura</button>` +
+              `<label class="btn primary sm">＋ Capturar documento<input type="file" id="capFile" accept="image/*,application/pdf"${capMultiAttr()} hidden></label>` +
+              `<label class="btn sm">Cámara<input type="file" id="capCam" accept="image/*" capture="environment" hidden></label>${capPrepBtn()}` +
               `<button class="btn sm${capPendingOnly ? " primary" : ""}" id="capPend" aria-pressed="${capPendingOnly}"><span>Sin asignar</span> <b translate="no">${pendingCount}</b></button>`,
             /* The duplicate flag is DERIVED here, not read off the record.
                      `confirmCapture` stamps `duplicateSuspect` at the moment of
@@ -25343,27 +25336,32 @@
           const take = (el) => {
             if (el)
               el.onchange = () => {
-                if (el.files && el.files[0]) captureStart(el.files[0]);
+                if (!el.files || !el.files[0]) return;
+                // Where Claude reads the documents, nothing is read here.
+                if (CONNECTOR.enabled) captureUploadPending([...el.files]);
+                else captureStart(el.files[0]);
+                el.value = "";
               };
           };
           take($("#capFile"));
           take($("#capCam"));
-          $("#capPrep").onclick = () => {
-            if (typeof ErpOcr === "undefined") {
-              toast("⚠ El lector de documentos no está disponible");
-              return;
-            }
-            toast("Descargando el lector de documentos…");
-            ErpOcr.prepareOffline((p) => {
-              if (p >= 1) toast("Listo para trabajar sin cobertura");
-            })
-              .then((r) =>
-                toast(
-                  `Listo para trabajar sin cobertura (${Math.round(r.bytes / 1024 / 1024)} MB)`,
-                ),
-              )
-              .catch((e) => toast("⚠ " + e.message));
-          };
+          if ($("#capPrep"))
+            $("#capPrep").onclick = () => {
+              if (typeof ErpOcr === "undefined") {
+                toast("⚠ El lector de documentos no está disponible");
+                return;
+              }
+              toast("Descargando el lector de documentos…");
+              ErpOcr.prepareOffline((p) => {
+                if (p >= 1) toast("Listo para trabajar sin cobertura");
+              })
+                .then((r) =>
+                  toast(
+                    `Listo para trabajar sin cobertura (${Math.round(r.bytes / 1024 / 1024)} MB)`,
+                  ),
+                )
+                .catch((e) => toast("⚠ " + e.message));
+            };
         },
 
         /* ---------- Compras · Subcontratos · Modificaciones · Horas (§4.1/§4.2/§4.5/§4.6) ----------

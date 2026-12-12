@@ -5106,3 +5106,9 @@ herramientas de escritura.
   cliente» abre la ficha de ESE cliente, no la del cliente de la obra.
 - C3 pendiente de la captura. Orden acordado: errores → conector 3a → 3b →
   piloto del operador → Diorca.
+
+## S188 · Subida directa a pendientes (con el conector)
+
+- En Documentos, con el conector activo, subir uno o varios archivos los deja
+  pendientes con un aviso y sin la pantalla del lector antiguo. Sin conector,
+  igual que antes.

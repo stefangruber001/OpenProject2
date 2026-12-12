@@ -5401,6 +5401,8 @@ window.CANEI_DICT.ca = {
   "Importe IRPF": "Import IRPF",
   "Cuota IVA": "Quota IVA",
   // S186 · conexiones con Claude.
+  "Documento subido: pendiente de registrar": "Document pujat: pendent de registrar",
+  "Documentos subidos: pendientes de registrar": "Documents pujats: pendents de registrar",
   "Guardar para leer con Claude": "Desar perquè ho llegeixi Claude",
   "Guardado: pendiente de leer con Claude": "Desat: pendent que ho llegeixi Claude",
   "Conexiones con Claude": "Connexions amb Claude",
