@@ -16,7 +16,8 @@
 import { FactoryError } from "@repo/kernel";
 import { isDevEnvironment } from "./environment";
 import { publicOrigin } from "./public-origin";
-import { defaultTenant } from "./access";
+import { defaultTenant, sharedAccessEnabled } from "./access";
+import { isSharedLabel } from "./session-token";
 import { readToken } from "./connector-token";
 
 export const CONNECTOR_PERMISSION = "erp.write";
@@ -78,6 +79,14 @@ export interface ConnectorUser {
 
 /** Is this person still someone the connector may act for? */
 export async function allowed(tenant: string, email: string, iat: number): Promise<boolean> {
+  /* THE SHARED TEST PASSWORD, IN DEV ONLY. Dev is set up with the shared
+     link-and-password route and no named accounts, so «your user» does not
+     exist there and the feasibility test could not sign in at all. Its data is
+     invented and the connector is read-only, so on dev a shared session may
+     approve, under the label it already carries (`invitado-xxxx`). Anywhere
+     else a shared session is refused: it has no account behind it, and the
+     connector acts as a person. */
+  if (isSharedLabel(email)) return isDevEnvironment() && sharedAccessEnabled();
   const { sessionStillValid, may } = await import("./user-admin");
   const live = await sessionStillValid(tenant, email, iat).catch(() => false);
   if (!live) return false;

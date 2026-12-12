@@ -20,6 +20,7 @@ import {
   redirectAllowed,
 } from "@/lib/connector";
 import { readToken, signToken } from "@/lib/connector-token";
+import { isDevEnvironment } from "@/lib/environment";
 
 export const dynamic = "force-dynamic";
 
@@ -91,7 +92,10 @@ async function who(req: Request): Promise<{ email: string; tenant: string; iat: 
     secret,
     Math.floor(Date.now() / 1000),
   );
-  if (!claims || claims.role !== "staff") return null;
+  if (!claims) return null;
+  // A shared-password session is only accepted where `allowed` accepts it:
+  // dev. Everywhere else the connector needs a named account.
+  if (claims.role !== "staff" && !(claims.role === "shared" && isDevEnvironment())) return null;
   return { email: claims.sub, tenant: connectorTenant(), iat: claims.iat };
 }
 
@@ -113,8 +117,8 @@ export async function GET(req: Request) {
   const me = await who(req);
   if (!me)
     return page(
-      "Inicia sesión",
-      "<p>Vuelve a abrir el enlace desde Claude después de iniciar sesión en el ERP.</p>",
+      "Hace falta tu usuario del ERP",
+      "<p>Para conectar Claude hay que haber entrado en el ERP con tu usuario (email y contraseña), no con la contraseña compartida. Entra así en este mismo navegador y vuelve a pulsar «Conectar» en Claude.</p>",
       401,
     );
   if (!(await allowed(me.tenant, me.email, me.iat)))

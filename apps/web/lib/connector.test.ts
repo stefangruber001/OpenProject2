@@ -268,6 +268,37 @@ describe("the Claude connector (dev-only feasibility)", () => {
     );
   });
 
+  it("accepts the shared test password on dev only", async () => {
+    process.env.ERP_ACCESS_PASSWORD = "pw";
+    const { signSession, SESSION_COOKIE } = await import("./session-token");
+    const shared = async () =>
+      `${SESSION_COOKIE}=${await signSession("invitado-ab12", process.env.SESSION_SECRET!, Math.floor(Date.now() / 1000), "shared")}`;
+    const reg = await (await register()).json();
+    const { pkceChallenge } = await import("./connector-token");
+    const q = new URLSearchParams({
+      response_type: "code",
+      client_id: reg.client_id,
+      redirect_uri: CALLBACK,
+      code_challenge: await pkceChallenge("v".repeat(50)),
+      code_challenge_method: "S256",
+      decision: "allow",
+    });
+    const { POST: approve } = await import("@/app/connector/authorize/route");
+    const res = await approve(
+      new Request(BASE + "/connector/authorize", {
+        method: "POST",
+        headers: { cookie: await shared() },
+        body: q.toString(),
+      }),
+    );
+    expect(new URL(res.headers.get("location")!).searchParams.get("code")).toBeTruthy();
+    const { allowed } = await import("./connector");
+    expect(await allowed("t", "invitado-ab12", 0)).toBe(true);
+    process.env.ERP_ENVIRONMENT = "";
+    expect(await allowed("t", "invitado-ab12", 0)).toBe(false);
+    delete process.env.ERP_ACCESS_PASSWORD;
+  });
+
   it("keeps the four kinds of signed string apart", async () => {
     const { signToken, readToken } = await import("./connector-token");
     const code = await signToken("code", { sub: "a" }, 60);
