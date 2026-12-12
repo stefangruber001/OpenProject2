@@ -172,6 +172,31 @@ interface Capture {
   confirmed?: { issuerName?: string; docNumber?: string; totalCents?: number } | null;
 }
 
+/* The words the owner uses for the engine's codes — the same ones the screens
+   print (erp.html, OVERHEAD_LABEL / COST_KIND_LABEL). A code the engine stops
+   accepting is refused at write time against its own list, not offered here. */
+const OVERHEAD_LABEL: Record<string, string> = {
+  rent: "Alquiler",
+  vehicles: "Vehículos",
+  fuel: "Combustible",
+  insurance: "Seguros",
+  office: "Oficina",
+  accountingFirm: "Gestoría",
+  marketing: "Marketing",
+  financial: "Gastos financieros",
+  taxes: "Impuestos",
+  fixedAsset: "Inmovilizado",
+  renting: "Renting",
+  meals: "Comidas y dietas",
+  otherOverhead: "Otros gastos generales",
+};
+const COST_KIND_LABEL: Record<string, string> = {
+  material: "Material",
+  labour: "Mano de obra",
+  subcontract: "Subcontrata",
+  other: "Otros",
+};
+
 export const TOOLS = [
   {
     name: "listar_documentos_pendientes",
@@ -259,10 +284,29 @@ export const TOOLS = [
     },
   },
   {
+    name: "opciones_de_asignacion",
+    title: "Opciones para asignar una factura",
+    description:
+      "Lo que hace falta para proponer a dónde va un gasto. Sin obra_id: las reglas de la empresa (si exige destino y si exige partida y subpartida), las obras abiertas, las categorías de gastos generales, los tipos de coste y, con proveedor_id, cómo se asignaron sus últimas facturas. Con obra_id: las partidas y subpartidas de esa obra con su coste presupuestado, lo ya gastado y lo que queda. Sólo lectura.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        proveedor_id: { type: "string", description: "Para ver su historial de asignaciones" },
+        obra_id: { type: "string", description: "Para ver las partidas y subpartidas de una obra" },
+        buscar: {
+          type: "string",
+          description: "Filtra las obras por código, cliente o dirección",
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
     name: "registrar_factura",
     title: "Registrar una factura de proveedor",
     description:
-      "Registra en el ERP la factura que hay en un documento pendiente, SIN asignar a obra ni gasto general (se asigna después en el ERP). Sólo cuando el usuario haya confirmado todos los datos en el chat. Importes en euros. El ERP comprueba que base + IVA − retención = total y que no esté ya registrada; si algo falla, lo rechaza y dice por qué. Si el documento contiene varias facturas, registra cada una con quedan_mas_facturas_en_el_documento = true salvo la última.",
+      "Registra en el ERP la factura que hay en un documento pendiente. Sólo cuando el usuario haya confirmado todos los datos en el chat, incluida la asignación. Importes en euros. «asignacion» dice a dónde va la BASE imponible: vacía = sin asignar (sólo si la empresa no exige destino); una fila con obra_id o gasto_general; o varias filas que repartan la base. Con obra puede llevar partida y subpartida_id (de opciones_de_asignacion); la empresa puede exigirlas. El ERP comprueba que base + IVA − retención = total, que el reparto sume la base, que la subpartida sea de esa obra y partida, y que la factura no esté ya registrada; si algo falla, lo rechaza y dice por qué. Si el documento contiene varias facturas, registra cada una con quedan_mas_facturas_en_el_documento = true salvo la última.",
     inputSchema: {
       type: "object",
       properties: {
@@ -281,6 +325,23 @@ export const TOOLS = [
         retencion_pct: { type: "number" },
         retencion: { type: "number" },
         total: { type: "number" },
+        asignacion: {
+          type: "array",
+          description:
+            "A dónde va la base. Cada fila: obra_id O gasto_general; con obra, partida y subpartida_id si se conocen; tipo de coste; importe en euros (puede omitirse si hay una sola fila: toda la base).",
+          items: {
+            type: "object",
+            properties: {
+              obra_id: { type: "string" },
+              gasto_general: { type: "string", enum: Object.keys(OVERHEAD_LABEL) },
+              partida: { type: "string", description: "Número de partida, p. ej. «3»" },
+              subpartida_id: { type: "string" },
+              tipo: { type: "string", enum: Object.keys(COST_KIND_LABEL) },
+              importe: { type: "number" },
+            },
+            additionalProperties: false,
+          },
+        },
         quedan_mas_facturas_en_el_documento: { type: "boolean" },
         confirmado_por_el_usuario: {
           type: "boolean",
@@ -466,7 +527,190 @@ export async function callTool(
     };
   }
 
+  if (name === "opciones_de_asignacion")
+    return { content: [text(allocationOptions(erp as unknown as AllocErp, args))] };
+
   throw new FactoryError("BAD_REQUEST", "Unknown tool: " + name);
+}
+
+/* ------------------------------------------------------------------ *
+ * Allocation — session 3b. Read only: what Claude needs to PROPOSE a
+ * destination. The decision stays with the person, and the checks with
+ * the engine when the bill is registered.
+ * ------------------------------------------------------------------ */
+
+interface AllocRow {
+  projectId?: string | null;
+  overheadCategory?: string | null;
+  chapterNum?: string | null;
+  lineId?: string | null;
+  kind?: string;
+  amountCents: number;
+}
+interface AllocProject {
+  id: string;
+  code: string;
+  partyId: string;
+  propertyId?: string | null;
+  budgetId?: string | null;
+  closed?: boolean;
+  status?: string;
+  baseline: { costCents: number };
+}
+interface AllocErp {
+  state: {
+    projects: AllocProject[];
+    parties: Party[];
+    properties: { id: string; street?: string; postalCode?: string; city?: string }[];
+    bills: {
+      id: string;
+      supplierId: string;
+      number: string;
+      date: string;
+      baseCents: number;
+      allocations?: AllocRow[];
+    }[];
+  };
+  requireCostDestination(): boolean;
+  requireCostSubpartida(): boolean;
+  actualCostCents(projectId: string): number;
+  chapterEconomics(projectId: string): {
+    num: string;
+    name?: string;
+    title?: string;
+    budgetCostCents: number;
+    actualCents: number;
+    variation?: boolean;
+  }[];
+  lineEconomics(
+    projectId: string,
+    chapterNum: string,
+  ): {
+    lineId: string | null;
+    num: string | null;
+    name: string | null;
+    budgetCostCents: number;
+    actualCents: number;
+    unassigned?: boolean;
+  }[];
+}
+
+const eur = (c: number) => Math.round(c) / 100;
+
+function allocationOptions(erp: AllocErp, args: Record<string, unknown>): string {
+  const st = erp.state;
+  const partyName = (id?: string | null) => (id && st.parties.find((p) => p.id === id)?.name) || "";
+  const address = (id?: string | null) => {
+    const pr = id ? st.properties.find((x) => x.id === id) : null;
+    return pr ? [pr.street, pr.postalCode, pr.city].filter(Boolean).join(", ") : "";
+  };
+  const projectView = (p: AllocProject) => ({
+    obra_id: p.id,
+    codigo: p.code,
+    cliente: partyName(p.partyId),
+    direccion: address(p.propertyId),
+    con_presupuesto: Boolean(p.budgetId),
+  });
+
+  const obraId = String(args.obra_id || "");
+  if (obraId) {
+    const p = st.projects.find((x) => x.id === obraId || x.code === obraId);
+    if (!p) return `No hay ninguna obra con id o código «${obraId}».`;
+    const partidas = erp.chapterEconomics(p.id).map((c) => ({
+      partida: String(c.num),
+      nombre: c.title || c.name || "",
+      ...(c.variation ? { adicional: true } : {}),
+      coste_presupuestado: eur(c.budgetCostCents),
+      gastado: eur(c.actualCents),
+      queda: eur(c.budgetCostCents - c.actualCents),
+      subpartidas: p.budgetId
+        ? erp
+            .lineEconomics(p.id, String(c.num))
+            .filter((l) => !l.unassigned && l.lineId)
+            .map((l) => ({
+              subpartida_id: l.lineId,
+              numero: l.num,
+              nombre: l.name || "",
+              coste_presupuestado: eur(l.budgetCostCents),
+              gastado: eur(l.actualCents),
+              queda: eur(l.budgetCostCents - l.actualCents),
+            }))
+        : [],
+    }));
+    return (
+      `Obra ${p.code}${p.closed ? " (CERRADA)" : ""}:\n` +
+      JSON.stringify(
+        {
+          ...projectView(p),
+          exige_subpartida: Boolean(p.budgetId) && erp.requireCostSubpartida(),
+          partidas,
+        },
+        null,
+        2,
+      )
+    );
+  }
+
+  const q = fold(args.buscar);
+  const open = st.projects
+    .filter((p) => !p.closed)
+    .map((p) => ({ p, v: projectView(p) }))
+    .filter(({ v }) => !q || fold(`${v.codigo} ${v.cliente} ${v.direccion}`).includes(q))
+    .map(({ p, v }) => ({
+      ...v,
+      coste_presupuestado: eur(p.baseline.costCents),
+      gastado: eur(erp.actualCostCents(p.id)),
+    }));
+
+  const supplierId = String(args.proveedor_id || "");
+  const projectCode = (id?: string | null) =>
+    (id && st.projects.find((x) => x.id === id)?.code) || "";
+  const history = supplierId
+    ? st.bills
+        .filter((b) => b.supplierId === supplierId && (b.allocations || []).length)
+        .sort((a, b) => (a.date < b.date ? 1 : -1))
+        .slice(0, 5)
+        .map((b) => ({
+          factura: b.number,
+          fecha: b.date,
+          asignacion: (b.allocations || []).map((a) => ({
+            ...(a.projectId
+              ? {
+                  obra_id: a.projectId,
+                  obra: projectCode(a.projectId),
+                  partida: a.chapterNum || null,
+                  subpartida_id: a.lineId || null,
+                }
+              : {
+                  gasto_general: a.overheadCategory || "",
+                  nombre: OVERHEAD_LABEL[a.overheadCategory || ""] || a.overheadCategory || "",
+                }),
+            tipo: a.kind || "material",
+            porcentaje: b.baseCents ? Math.round((a.amountCents / b.baseCents) * 1000) / 10 : 0,
+          })),
+        }))
+    : [];
+
+  return JSON.stringify(
+    {
+      reglas: {
+        exige_destino: erp.requireCostDestination(),
+        exige_partida_y_subpartida_en_obras_con_presupuesto: erp.requireCostSubpartida(),
+      },
+      obras_abiertas: open,
+      gastos_generales: Object.entries(OVERHEAD_LABEL).map(([codigo, nombre]) => ({
+        codigo,
+        nombre,
+      })),
+      tipos_de_coste: Object.entries(COST_KIND_LABEL).map(([codigo, nombre]) => ({
+        codigo,
+        nombre,
+      })),
+      ...(supplierId ? { historial_del_proveedor: history } : {}),
+    },
+    null,
+    2,
+  );
 }
 
 /* ------------------------------------------------------------------ *
@@ -549,6 +793,7 @@ interface ErpLike {
     captured: (Capture & { billIds?: string[]; sourcePath?: string })[];
     bills: { id: string; supplierId: string; number: string; supplierDocRef?: string }[];
     config?: { taxId?: string; requireCostDestination?: boolean };
+    projects: { id: string; code: string; closed?: boolean }[];
   };
   toJSON(): unknown;
   addParty(p: Record<string, unknown>, user: string): Party;
@@ -639,6 +884,10 @@ async function writeTool(
     if (args.vencimiento != null && args.vencimiento !== "" && !isDate(args.vencimiento))
       return refuse("El vencimiento tiene que ir como AAAA-MM-DD.");
     const more = args.quedan_mas_facturas_en_el_documento === true;
+    const { LISTS } = await import("./erp-engine");
+    const rowsIn = Array.isArray(args.asignacion)
+      ? (args.asignacion as Record<string, unknown>[])
+      : [];
     const bill = await withDocument(user, (erp, who) => {
       const cap = erp.state.captured.find((c) => c.id === docId);
       if (!cap) throw new Error(`No hay ningún documento con id «${docId}».`);
@@ -658,9 +907,10 @@ async function writeTool(
           (squashTax(b.number) === key || (ref && squashTax(b.supplierDocRef) === ref)),
       );
       if (dup) throw new Error(`La factura ${number} de ${sup.name} ya está registrada.`);
-      if (erp.requireCostDestination())
+      const allocations = buildAllocations(erp, rowsIn, euros(args.base), LISTS);
+      if (!allocations.length && erp.requireCostDestination())
         throw new Error(
-          "La empresa exige asignar cada factura a una obra o gasto general al registrarla (Configuración › Empresa: «Exigir que cada factura diga a dónde va»). Por ahora el conector registra sin asignar: desmarca esa casilla o regístrala en el ERP.",
+          "La empresa exige que cada factura diga a dónde va (Configuración › Empresa: «Exigir que cada factura diga a dónde va»). Propón una obra o un gasto general con opciones_de_asignacion, confírmalo con el usuario y vuelve a llamar con «asignacion».",
         );
       const retPct = Number(args.retencion_pct) || 0;
       const rec = erp.registerBill(
@@ -676,7 +926,7 @@ async function writeTool(
           irpfBp: Math.round(retPct * 100),
           ...(args.retencion != null ? { irpfCents: euros(args.retencion) } : {}),
           expectTotalCents: euros(args.total),
-          allocations: [],
+          allocations,
           // The last invoice of a document takes the document itself; the
           // ones before it carry it as their attachment, and the document
           // stays pending until the last is registered.
@@ -692,12 +942,12 @@ async function writeTool(
         );
       cap.billIds = (cap.billIds || []).concat(rec.id);
       erp.setCaptureSupplier(cap.id, sup.id, who);
-      return rec;
+      return { ...rec, destino: describeAllocations(erp, allocations) };
     });
     return {
       content: [
         text(
-          `Registrada: ${bill.number} · total ${(bill.totalCents / 100).toFixed(2)} € · sin asignar (se asigna en el ERP).` +
+          `Registrada: ${bill.number} · total ${(bill.totalCents / 100).toFixed(2)} € · ${bill.destino}.` +
             (more
               ? " El documento sigue pendiente para las demás facturas."
               : " El documento ya no está pendiente."),
@@ -707,4 +957,66 @@ async function writeTool(
   } catch (e) {
     return refuse("El ERP lo ha rechazado: " + ((e as Error)?.message || String(e)));
   }
+}
+
+/**
+ * The chat's «asignacion» in the engine's words. Only SHAPE is checked here —
+ * one destination per row, codes the engine knows, a project that exists. The
+ * rules (rows sum to the base, a subpartida belongs to that project and
+ * partida, whether one is required) are the engine's, applied by
+ * `registerBill` exactly as for the screen.
+ */
+function buildAllocations(
+  erp: ErpLike,
+  rows: Record<string, unknown>[],
+  baseCents: number,
+  lists: { overheadCategories: readonly string[]; costKinds: readonly string[] },
+): AllocRow[] {
+  return rows.map((r, i) => {
+    const n = rows.length > 1 ? ` (fila ${i + 1})` : "";
+    const obra = String(r.obra_id || "").trim();
+    const ovh = String(r.gasto_general || "").trim();
+    if (!!obra === !!ovh)
+      throw new Error(`Cada fila de la asignación va a una obra o a un gasto general${n}.`);
+    const kind = String(r.tipo || "material");
+    if (!lists.costKinds.includes(kind)) throw new Error(`Tipo de coste desconocido: ${kind}${n}.`);
+    let amountCents: number;
+    if (r.importe == null || r.importe === "") {
+      if (rows.length > 1) throw new Error(`Falta el importe${n}.`);
+      amountCents = baseCents;
+    } else amountCents = euros(r.importe);
+    if (!(amountCents > 0)) throw new Error(`El importe tiene que ser positivo${n}.`);
+    if (ovh) {
+      if (!lists.overheadCategories.includes(ovh))
+        throw new Error(`Gasto general desconocido: ${ovh}${n}.`);
+      if (r.partida || r.subpartida_id)
+        throw new Error(`Un gasto general no lleva partida ni subpartida${n}.`);
+      return { projectId: null, overheadCategory: ovh, kind, amountCents };
+    }
+    const p = erp.state.projects.find((x) => x.id === obra || x.code === obra);
+    if (!p) throw new Error(`No hay ninguna obra con id o código «${obra}»${n}.`);
+    if (p.closed) throw new Error(`La obra ${p.code} está cerrada${n}.`);
+    return {
+      projectId: p.id,
+      overheadCategory: null,
+      chapterNum: r.partida != null && r.partida !== "" ? String(r.partida) : null,
+      lineId: r.subpartida_id ? String(r.subpartida_id) : null,
+      kind,
+      amountCents,
+    };
+  });
+}
+
+function describeAllocations(erp: ErpLike, rows: AllocRow[]): string {
+  if (!rows.length) return "sin asignar (se asigna en el ERP)";
+  return rows
+    .map((a) => {
+      const where = a.projectId
+        ? (erp.state.projects.find((p) => p.id === a.projectId)?.code || a.projectId) +
+          (a.chapterNum ? ` · partida ${a.chapterNum}` : "") +
+          (a.lineId ? " · subpartida" : "")
+        : OVERHEAD_LABEL[a.overheadCategory || ""] || a.overheadCategory || "";
+      return `${where}: ${(a.amountCents / 100).toFixed(2)} €`;
+    })
+    .join("; ");
 }

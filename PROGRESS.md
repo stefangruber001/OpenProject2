@@ -5121,3 +5121,13 @@ herramientas de escritura.
 - Instrucciones del proyecto de Claude: `docs/claude-connector/instrucciones-proyecto.md`.
 - Pruebas: web 224/224 (7 nuevas con el motor real), tipos, lint, build,
   boundaries. Sólo en desarrollo, no publicado.
+
+## S190 · Conector 3b: asignación desde Claude
+
+- `opciones_de_asignacion` (reglas, obras abiertas, gastos generales, historial
+  del proveedor; partidas/subpartidas de una obra con lo que queda) y
+  `registrar_factura` con `asignacion` (sin asignar, obra/gasto general,
+  partida+subpartida o reparto). Reglas en el motor.
+- Instrucciones del proyecto actualizadas (opciones numeradas, aviso si se
+  supera la subpartida).
+- Pruebas: web 229/229 (5 nuevas). Sólo en desarrollo, no publicado.

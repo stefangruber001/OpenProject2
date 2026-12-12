@@ -43,7 +43,7 @@ async function handle(msg: Rpc, user: NonNullable<Awaited<ReturnType<typeof bear
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "canei-erp", title: "Canei ERP", version: "0.1.0-spike" },
         instructions:
-          "ERP de Canei Subirats (entorno de desarrollo, datos inventados). Para registrar facturas de proveedor: listar_documentos_pendientes → ver_documento → buscar_proveedor por NIF → (crear_proveedor si no existe) → registrar_factura. Enseña SIEMPRE los datos al usuario y espera su confirmación antes de crear o registrar nada. No hay herramientas para borrar ni modificar lo ya registrado. Al terminar el lote, recuerda al usuario que borre el chat.",
+          "ERP de Canei Subirats (entorno de desarrollo, datos inventados). Para registrar facturas de proveedor: listar_documentos_pendientes → ver_documento → buscar_proveedor por NIF → (crear_proveedor si no existe) → opciones_de_asignacion (con proveedor_id: reglas, obras abiertas, gastos generales e historial; con obra_id: partidas y subpartidas con lo que queda) → propón a dónde va la base (sin asignar si la empresa lo permite, una obra o gasto general, o un reparto; partida y subpartida si se exigen o el usuario las quiere) → registrar_factura con «asignacion». Enseña SIEMPRE los datos al usuario y espera su confirmación antes de crear o registrar nada. No hay herramientas para borrar ni modificar lo ya registrado. Al terminar el lote, recuerda al usuario que borre el chat.",
       });
     }
     case "ping":

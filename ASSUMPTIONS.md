@@ -13257,3 +13257,30 @@ cubre la opción 1 de asignación («dejarla en Asignación»). **Decisiones:**
   si otra persona guardó entre medias se reintenta una vez sobre lo nuevo.
 - Sigue sólo en desarrollo; producción espera al piloto, a las palabras del
   operador y a LEGAL_REVIEW §17.
+
+## S190 · Claude propone a dónde va el gasto (sesión 3b, 2026-12-12)
+
+Las tres opciones del operador: 1) dejarla sin asignar, 2) obra o gasto general
+(Claude lee el ERP y da opciones), 3) obra con partida y subpartida.
+**Decisiones:**
+
+- **Una herramienta de lectura, `opciones_de_asignacion`:** reglas de la empresa
+  (si exige destino y si exige partida y subpartida), obras abiertas con
+  cliente, dirección, coste presupuestado y gastado, gastos generales, tipos de
+  coste y las cinco últimas asignaciones del proveedor. Con una obra, sus
+  partidas y subpartidas con presupuestado, gastado y lo que queda (las mismas
+  cifras que Avance económico: `chapterEconomics`/`lineEconomics`).
+- **`registrar_factura` acepta `asignacion`:** filas de obra o gasto general que
+  reparten la BASE (como la pantalla). Una sola fila sin importe = toda la base.
+  El conector sólo comprueba la forma (un destino por fila, códigos que el
+  motor conoce, que la obra exista); las reglas —que sume la base, que la
+  subpartida sea de esa obra y partida, si hace falta subpartida— las aplica
+  `registerBill` igual que a mano. La subpartida rellena su partida.
+- **Obra cerrada:** se rechaza en el conector, igual que la pantalla de Gastos
+  sólo ofrece obras abiertas. Si algún día se quiere imputar a una obra cerrada,
+  se hace desde el ERP.
+- **La propuesta la hace Claude y la decide la persona:** el historial del
+  proveedor, la dirección de la factura y sus líneas son las pistas; nada se
+  asigna sin el «sí». Los mensajes del motor llegan en inglés y Claude los
+  explica en castellano (sus instrucciones lo piden).
+- Sigue sólo en desarrollo.

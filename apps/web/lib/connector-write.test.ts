@@ -250,3 +250,239 @@ describe("connector write tools (session 3a)", () => {
     expect(doc().state.parties.some((p: { taxId: string }) => p.taxId === "B19954973")).toBe(true);
   });
 });
+
+/* ---------------- session 3b — where the cost goes ---------------- */
+
+/* A job with an accepted budget: two partidas, three subpartidas, each with a
+   budgeted cost, built through the engine's own doors. */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function withJob(opts: { requireSubpartida?: boolean } = {}) {
+  const erp: any = ERP.from(JSON.parse(JSON.stringify(store.state)));
+  if (opts.requireSubpartida === false) erp.configureEntity({ requireCostSubpartida: false });
+  const cust = erp.addParty(
+    {
+      name: "Cliente de prueba",
+      roles: ["customer"],
+      taxId: "12345678Z",
+      billStreet: "C/ Prueba 1",
+      billPostalCode: "08001",
+      billCity: "Barcelona",
+      mobile: "600000000",
+      email: "cliente@example.invalid",
+    },
+    "t",
+  );
+  const prop = erp.addProperty(
+    { partyId: cust.id, street: "C/ Obra 7", postalCode: "08001", city: "Barcelona" },
+    "t",
+  );
+  const bud = erp.createBudget({ partyId: cust.id, propertyId: prop.id, vatBp: 1000 });
+  const chapters: [string, [string, number, number][]][] = [
+    [
+      "Baño",
+      [
+        ["Alicatado", 1000, 600],
+        ["Sanitarios", 500, 300],
+      ],
+    ],
+    ["Cocina", [["Muebles", 2000, 1400]]],
+  ];
+  for (const [name, lines] of chapters) {
+    const ch = erp.addChapter(bud.id, { name });
+    for (const [desc, sale, cost] of lines)
+      erp.addLine(bud.id, ch.id, {
+        code: desc.slice(0, 3),
+        desc,
+        unit: "ud",
+        qtyMilli: 1000,
+        priceCents: sale * 100,
+        costCents: cost * 100,
+      });
+  }
+  const v = erp.currentVersion(bud.id);
+  erp.issueVersion(bud.id, { channel: "email" });
+  erp.acceptVersion(bud.id, v.id, { evidenceRef: "aceptacion.pdf" });
+  const tot = erp.budgetTotals(bud.id, v.id);
+  const con = erp.createContract(bud.id, {
+    installments: [{ pct: 100, trigger: "onCompletion", expectedDate: erp.today }],
+    duration: { estimatedDays: 20, plannedStart: erp.today },
+    guarantees: [
+      { category: "executionAndFinishes", months: 12 },
+      { category: "installations", months: 24 },
+      { category: "structural", months: 120 },
+    ],
+    penalties: {
+      latePaymentInterestPctYear: 8,
+      delayPenaltyCentsPerWeek: 15000,
+      capCents: Math.round(tot.grandCents * 0.1),
+      graceDays: 7,
+      suspendingEvents: ["fuerza mayor"],
+    },
+  });
+  erp.signContract(con.id, { method: "physical", evidence: { ref: "contrato.pdf" } });
+  const prj = erp.createProjectFromAcceptance(bud.id);
+  const ver = erp.currentVersion(bud.id);
+  const line = (desc: string) =>
+    ver.chapters.flatMap((c: any) => c.lines).find((l: any) => l.desc === desc);
+  store.state = JSON.parse(JSON.stringify(erp.toJSON()));
+  return { prj, alicatado: line("Alicatado"), muebles: line("Muebles") };
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+const BILL = {
+  documento_id: "cap_a",
+  numero: "MKB-2026-0607",
+  fecha: "2026-12-09",
+  base: 336,
+  iva_pct: 21,
+  cuota_iva: 70.56,
+  total: 406.56,
+  confirmado_por_el_usuario: true,
+};
+async function supplierId() {
+  await call("crear_proveedor", MKB);
+  return doc().state.parties.find((p: { taxId: string }) => p.taxId === "B19954973").id;
+}
+
+describe("connector allocation (session 3b)", () => {
+  it("offers the open jobs, the overheads and the rules, and one job's partidas with what is left", async () => {
+    const { prj, alicatado } = withJob();
+    const all = JSON.parse((await call("opciones_de_asignacion", {})).text);
+    expect(all.reglas).toEqual({
+      exige_destino: false,
+      exige_partida_y_subpartida_en_obras_con_presupuesto: true,
+    });
+    expect(all.obras_abiertas).toHaveLength(1);
+    expect(all.obras_abiertas[0]).toMatchObject({
+      obra_id: prj.id,
+      codigo: prj.code,
+      cliente: "Cliente de prueba",
+      direccion: "C/ Obra 7, 08001, Barcelona",
+      con_presupuesto: true,
+      coste_presupuestado: 2300,
+      gastado: 0,
+    });
+    expect(all.gastos_generales.map((g: { codigo: string }) => g.codigo)).toContain("vehicles");
+    expect(
+      JSON.parse((await call("opciones_de_asignacion", { buscar: "nadie" })).text).obras_abiertas,
+    ).toEqual([]);
+
+    const one = await call("opciones_de_asignacion", { obra_id: prj.code });
+    const job = JSON.parse(one.text.slice(one.text.indexOf("{")));
+    expect(job.exige_subpartida).toBe(true);
+    expect(job.partidas.map((p: { nombre: string }) => p.nombre)).toEqual(["Baño", "Cocina"]);
+    expect(job.partidas[0]).toMatchObject({ coste_presupuestado: 900, gastado: 0, queda: 900 });
+    expect(job.partidas[0].subpartidas[0]).toMatchObject({
+      subpartida_id: alicatado.id,
+      nombre: "Alicatado",
+      coste_presupuestado: 600,
+      queda: 600,
+    });
+  });
+
+  it("registers to an overhead with the whole base when one row has no amount", async () => {
+    const sup = await supplierId();
+    const r = await call("registrar_factura", {
+      ...BILL,
+      proveedor_id: sup,
+      asignacion: [{ gasto_general: "vehicles" }],
+    });
+    expect(r.error).toBe(false);
+    expect(r.text).toMatch(/Vehículos: 336\.00 €/);
+    const bill = doc().state.bills[0];
+    expect(bill.allocations).toHaveLength(1);
+    expect(bill.allocations[0]).toMatchObject({
+      projectId: null,
+      overheadCategory: "vehicles",
+      amountCents: 33600,
+    });
+    expect(bill.allocations[0].accountCode).toBe("624");
+  });
+
+  it("splits between a subpartida and an overhead, and shows it as the supplier's history", async () => {
+    const { prj, alicatado } = withJob();
+    const sup = await supplierId();
+    const r = await call("registrar_factura", {
+      ...BILL,
+      proveedor_id: sup,
+      asignacion: [
+        { obra_id: prj.id, partida: "1", subpartida_id: alicatado.id, importe: 236 },
+        { gasto_general: "office", importe: 100 },
+      ],
+    });
+    expect(r.error).toBe(false);
+    const bill = doc().state.bills[0];
+    expect(bill.allocations.map((a: { amountCents: number }) => a.amountCents)).toEqual([
+      23600, 10000,
+    ]);
+    expect(bill.allocations[0]).toMatchObject({
+      projectId: prj.id,
+      chapterNum: "1",
+      lineId: alicatado.id,
+      kind: "material",
+    });
+    const job = await call("opciones_de_asignacion", { obra_id: prj.id });
+    expect(
+      JSON.parse(job.text.slice(job.text.indexOf("{"))).partidas[0].subpartidas[0],
+    ).toMatchObject({
+      gastado: 236,
+      queda: 364,
+    });
+    const hist = JSON.parse(
+      (await call("opciones_de_asignacion", { proveedor_id: sup })).text,
+    ).historial_del_proveedor;
+    expect(hist[0].asignacion).toEqual([
+      expect.objectContaining({
+        obra: prj.code,
+        partida: "1",
+        subpartida_id: alicatado.id,
+        porcentaje: 70.2,
+      }),
+      expect.objectContaining({ gasto_general: "office", porcentaje: 29.8 }),
+    ]);
+  });
+
+  it("leaves the rules to the engine: subpartida required, from the right partida, summing to the base", async () => {
+    const { prj, muebles } = withJob();
+    const sup = await supplierId();
+    const reg = (asignacion: unknown[]) =>
+      call("registrar_factura", { ...BILL, proveedor_id: sup, asignacion });
+    expect((await reg([{ obra_id: prj.id }])).text).toMatch(/partida and subpartida/);
+    expect(
+      (await reg([{ obra_id: prj.id, partida: "1", subpartida_id: muebles.id }])).text,
+    ).toMatch(/belongs to chapter 2/);
+    expect(
+      (
+        await reg([
+          { obra_id: prj.id, subpartida_id: muebles.id, importe: 300 },
+          { gasto_general: "office", importe: 30 },
+        ])
+      ).text,
+    ).toMatch(/total the taxable base/);
+    expect((await reg([{ obra_id: prj.id, gasto_general: "office" }])).text).toMatch(
+      /a una obra o a un gasto general/,
+    );
+    expect((await reg([{ gasto_general: "yacht" }])).text).toMatch(/desconocido/);
+    expect(doc().state.bills).toHaveLength(0);
+    // the subpartida implies its partida
+    const ok = await reg([{ obra_id: prj.code, subpartida_id: muebles.id }]);
+    expect(ok.error).toBe(false);
+    expect(doc().state.bills[0].allocations[0].chapterNum).toBe("2");
+  });
+
+  it("takes a job without its subpartida when the company allows it", async () => {
+    const { prj } = withJob({ requireSubpartida: false });
+    const sup = await supplierId();
+    const r = await call("registrar_factura", {
+      ...BILL,
+      proveedor_id: sup,
+      asignacion: [{ obra_id: prj.id, tipo: "subcontract" }],
+    });
+    expect(r.error).toBe(false);
+    expect(doc().state.bills[0].allocations[0]).toMatchObject({
+      projectId: prj.id,
+      lineId: null,
+      kind: "subcontract",
+    });
+  });
+});

@@ -31,3 +31,4 @@ import * as MigrationsModule from "../../../site/erp-migrations.js";
 
 export const ERP = EngineModule.ERP;
 export const Migrations = MigrationsModule;
+export const LISTS = EngineModule.LISTS;
