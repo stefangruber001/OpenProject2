@@ -5400,6 +5400,12 @@ window.CANEI_DICT.ca = {
   "IRPF %": "IRPF %",
   "Importe IRPF": "Import IRPF",
   "Cuota IVA": "Quota IVA",
+  // A6 · extras aceptados al pie del presupuesto.
+  Extras: "Extres",
+  "Extras aceptados": "Extres acceptats",
+  "Total con extras": "Total amb extres",
+  "Base imponible de cada adicional aceptado. Los que siguen con el cliente no se suman.":
+    "Base imposable de cada addicional acceptat. Els que encara té el client no se sumen.",
   // S186 · conexiones con Claude.
   "Documento subido: pendiente de registrar": "Document pujat: pendent de registrar",
   "Documentos subidos: pendientes de registrar": "Documents pujats: pendents de registrar",

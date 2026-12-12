@@ -5141,3 +5141,12 @@ herramientas de escritura.
   El conector rechaza tipos que no existen.
 - Pruebas: web 231/231, navegador S191 + S192 (y ADM-03 ajustado a la regla
   nueva), simulaciones, auditoría de traducción 158/158. Sólo en desarrollo.
+
+## S193 · Presupuestos: A3 orden por estado · A6 extras aceptados al pie
+
+- A3: aceptados, enviados, borradores, rechazados, caducados.
+- A6: los adicionales aceptados aparecen al pie del presupuesto aceptado
+  (pantalla y PDF/Word) en una banda «Extras», con el total actualizado. Los
+  pendientes no. `tests/budget-extras` 14/14 (en CI), navegador A3 + A6.
+- Pendiente de la sesión: A2/C1 (inmueble en los PDF), a la espera de un PDF de
+  Puente China.

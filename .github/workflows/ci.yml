@@ -181,6 +181,12 @@ jobs:
         if: always()
         run: node tests/invoice-progress/run.mjs
 
+      # A6: los adicionales aceptados, al pie del presupuesto aceptado, con el
+      # total actualizado; los pendientes, aparte.
+      - name: Accepted extras on the agreed budget
+        if: always()
+        run: node tests/budget-extras/run.mjs
+
       # ORG-04 with the company's own convention: a business already on invoice
       # 56 cannot have a book that restarts at 1.
       - name: Document numbering (shape, starting point, year rule)

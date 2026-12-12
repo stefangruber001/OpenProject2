@@ -6907,6 +6907,14 @@ window.CANEI_DICT = {
     ["IRPF %", "IRPF %"],
     ["Importe IRPF", "IRPF amount"],
     ["Cuota IVA", "VAT amount"],
+    // A6 · extras aceptados al pie del presupuesto.
+    ["Extras", "Extras"],
+    ["Extras aceptados", "Accepted extras"],
+    ["Total con extras", "Total with extras"],
+    [
+      "Base imponible de cada adicional aceptado. Los que siguen con el cliente no se suman.",
+      "Taxable base of each accepted additional. Those still with the customer are not added.",
+    ],
     // S186 · conexiones con Claude.
     ["Documento subido: pendiente de registrar", "Document uploaded: waiting to be registered"],
     ["Documentos subidos: pendientes de registrar", "Documents uploaded: waiting to be registered"],

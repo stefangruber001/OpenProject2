@@ -17706,10 +17706,17 @@
          the order they matter in: what still needs writing, what is waiting on the
          customer, what was won, and then the two kinds of over. `erp.budgetStage`
          derives them; nothing here decides a status of its own. */
+      /* THE REGISTER'S ORDER IS THIS LIST'S ORDER. The meeting of 26/11 (A3)
+         asked for accepted first, then sent, draft, rejected and expired: the
+         work that is won and the work that is waiting on the customer are what
+         the office looks at, and closed quotes sink. It used to start with
+         drafts — "what's unwritten first" — which put the jobs being won under
+         every half-written quote. Inside accepted, oldest acceptance first
+         (budgetList). */
       const BUD_STAGES = [
-        ["draft", "Borradores", "y"],
-        ["issued", "Enviados", "b"],
         ["accepted", "Aceptados", "g"],
+        ["issued", "Enviados", "b"],
+        ["draft", "Borradores", "y"],
         ["rejected", "Rechazados", "r"],
         ["expired", "Caducados", "r"],
       ];
@@ -17720,8 +17727,7 @@
       // as an Estado column (matching how Contratos and other registers show
       // status) rather than as separate table sections, since renderMasterList
       // is a flat list; the stage order is still what the baseRows are sorted
-      // by, so the same "what's unwritten first, what's closed last" reading
-      // survives the search box and the pager.
+      // by, so the stage reading survives the search box and the pager.
       /* TWO REGISTERS, because one row could not mean two things.
          The operator: «I think our way to manage the Adicionales is very very
          unclear», looking at a list where `PRE-2026-0009 · Adicional ·
@@ -20009,8 +20015,41 @@
           </div>
          </div>`
              : ""
-         }`;
+         }${builderExtrasPanel(b, vsel, t)}`;
       }
+
+      /* A6 · THE EXTRAS THE CUSTOMER ACCEPTED, beside the budget they extend.
+         Shown on the agreed version only, as on its PDF: each accepted
+         adicional with its base, then the agreed budget and the total with
+         the extras. One still with the customer is not added — the operator's
+         rule is that they stay apart until accepted. Each opens its own
+         budget. Every piece is built on its own, never one template beside
+         another, for the source audit's sake. */
+      function builderExtrasPanel(b, vsel, t) {
+        if (vsel !== b.acceptedVersionId) return "";
+        const extras = erp.budgetExtras(b.id);
+        if (!extras.length) return "";
+        const rows = extras
+          .map((x) => {
+            const name = `<a href="#" data-extra-budget="${esc(x.budgetId)}" translate="no">${esc(x.number)}</a>`;
+            const why = x.reason ? ` <span class="mut">${esc(x.reason)}</span>` : "";
+            return `<div class="row"><span>${name}${why}</span><b>${eur(x.totals.taxableCents)}</b></div>`;
+          })
+          .join("");
+        const grand = extras.reduce((a, x) => a + x.totals.grandCents, t.grandCents);
+        const head = `<div class="pbh" style="position:static;padding-left:0;border:0">${esc("Extras aceptados")}</div>`;
+        const agreed = `<div class="row mut"><span>Presupuesto aceptado</span><b>${eur(t.taxableCents)}</b></div>`;
+        const total = `<div class="row big"><span>Total con extras</span><b>${eur(grand)}</b></div>`;
+        const note = `<div class="note">Base imponible de cada adicional aceptado. Los que siguen con el cliente no se suman.</div>`;
+        return `<div style="margin-top:14px">${head}<div class="bside" style="position:static">${agreed}${rows}${total}${note}</div></div>`;
+      }
+      document.addEventListener("click", (e) => {
+        const n = e.target.closest && e.target.closest("[data-extra-budget]");
+        if (!n) return;
+        e.preventDefault();
+        budgetTab = "adicionales";
+        go("quotes", n.dataset.extraBudget);
+      });
 
       /* The visit, beside the presupuesto being written from it — the whole reason
          COM-02 records a report at all. Strictly reference: nothing here writes, and

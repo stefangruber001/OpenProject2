@@ -3342,6 +3342,97 @@ async function testBudgetBuilder(browser, base) {
     await bootedShell(pg);
     await pg.waitForSelector("#view table", { timeout: 15000 });
 
+    /* A3 · the register reads accepted, sent, draft, rejected, expired —
+       the order the meeting of 26/11 asked for, not drafts first. */
+    const stageOrder = await pg.evaluate(() => {
+      const rank = { accepted: 0, issued: 1, draft: 2, rejected: 3, expired: 4 };
+      const seen = erp.state.budgets.filter((b) => !b.variationOf).map((b) => erp.budgetStage(b));
+      const pills = [...document.querySelectorAll("#view table.mlist tr.click")].map((tr) => {
+        const t = tr.textContent;
+        return /Aceptad/.test(t)
+          ? 0
+          : /Enviad/.test(t)
+            ? 1
+            : /Borrador/.test(t)
+              ? 2
+              : /Rechazad/.test(t)
+                ? 3
+                : /Caducad/.test(t)
+                  ? 4
+                  : -1;
+      });
+      return {
+        sorted: pills.every((r, i) => r >= 0 && (i === 0 || r >= pills[i - 1])),
+        pills: pills.join(""),
+        kinds: new Set(seen.map((k) => rank[k])).size,
+      };
+    });
+    if (stageOrder.sorted && stageOrder.kinds >= 3 && stageOrder.pills[0] === "0")
+      ok("A3: budgets read accepted, sent, draft, rejected, expired");
+    else bad("A3: budget register order", JSON.stringify(stageOrder));
+
+    /* A6 · an adicional the customer accepted shows on the original budget,
+       with the total updated; one still with the customer does not. */
+    const extrasPanel = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const con = erp.state.contracts.find((c) => {
+        const p = erp.state.projects.find((x) => x.contractId === c.id);
+        return p && !p.closed && p.budgetId && !["completed", "cancelled"].includes(c.status);
+      });
+      if (!con) return { setup: "no contract" };
+      const prj = erp.state.projects.find((x) => x.contractId === con.id);
+      const make = (reason, eur, accept) => {
+        const a = erp.createAdicionalBudget(con.id, { reason }, "e2e");
+        const ch = erp.addChapter(a.id, { name: "Extra" });
+        erp.addLine(a.id, ch.id, {
+          code: "E2E",
+          desc: reason,
+          unit: "ud",
+          qtyMilli: 1000,
+          priceCents: eur * 100,
+          costCents: 0,
+        });
+        const v = erp.currentVersion(a.id);
+        erp.issueVersion(a.id, { channel: "email" });
+        if (accept) erp.acceptVersion(a.id, v.id, { evidenceRef: "e2e.pdf" });
+        return a;
+      };
+      const yes = make("E2E extra aceptado", 321, true);
+      const no = make("E2E extra pendiente", 999, false);
+      const b = erp.budget(prj.budgetId);
+      go("quotes", b.id);
+      await sleep(700);
+      const text = document.body.innerText;
+      go("quotes");
+      await sleep(500);
+      const t = erp.budgetTotals(b.id, b.acceptedVersionId);
+      const grand = t.grandCents + erp.budgetTotals(yes.id, yes.acceptedVersionId).grandCents;
+      return {
+        setup: true,
+        panel: /Extras aceptados/i.test(text),
+        accepted: text.includes(yes.adiNumber),
+        pending: text.includes(no.adiNumber),
+        grand: text.includes(eur(grand)),
+        onPdf: erp
+          .budgetExtras(b.id)
+          .map((x) => x.number)
+          .join(","),
+        want: yes.adiNumber,
+      };
+    });
+    if (
+      extrasPanel.setup === true &&
+      extrasPanel.panel &&
+      extrasPanel.accepted &&
+      !extrasPanel.pending &&
+      extrasPanel.grand &&
+      extrasPanel.onPdf.includes(extrasPanel.want)
+    )
+      ok(
+        "A6: an accepted adicional appears under the original budget with the total updated; a pending one does not",
+      );
+    else bad("A6: accepted extras on the original budget", JSON.stringify(extrasPanel));
+
     // Open the one budget that is still a draft — a frozen version is
     // deliberately read-only, so editing has to be tried on an editable one.
     // The register's Estado column (COM-03) carries the stage pill per row.

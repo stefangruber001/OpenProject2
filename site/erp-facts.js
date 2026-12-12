@@ -749,16 +749,87 @@
     if (v.customerResponse && v.customerResponse.acceptedBy)
       f.customer.contact = f.customer.contact || v.customerResponse.acceptedBy;
 
-    const d = DOCS[kind].build(f);
-    exactTotals(d, {
-      taxableCents: doc.totals.taxableCents,
-      vatBp: doc.totals.vatBp,
-      vatCents: doc.totals.vatCents,
-      irpfBp: 0,
-      irpfCents: doc.totals.irpfCents || 0,
-      grandCents: doc.totals.grandCents,
+    /* A6 · THE ACCEPTED EXTRAS RIDE AT THE BOTTOM, on the agreed version
+       only. Each adicional the customer accepted is one partida under an
+       «Extras» band, with its own lines, and the totals become the agreed
+       budget plus those extras. One still with the customer is not printed:
+       it is not part of what was agreed (operator, 10/12). A draft or an
+       earlier version prints exactly as before. */
+    const extras = vid === b.acceptedVersionId && erp.budgetExtras ? erp.budgetExtras(b.id) : [];
+    extras.forEach(function (x, i) {
+      const rows = budgetChapters(x.doc, refs.lineText, null, refs.plateHtml, refs.lineChapter)
+        .map(function (c) {
+          return c.rows;
+        })
+        .reduce(function (a, r) {
+          return a.concat(r);
+        }, []);
+      if (!rows.length) return;
+      f.chapters.push({
+        code: "E" + (i + 1),
+        name: x.number + (x.reason ? " · " + x.reason : ""),
+        title: "Extras",
+        rows: rows,
+      });
     });
-    d.facts[0][1] = eur(doc.totals.taxableCents);
+
+    const d = DOCS[kind].build(f);
+    const sumOf = function (k) {
+      return extras.reduce(function (a, x) {
+        return a + (x.totals[k] || 0);
+      }, doc.totals[k] || 0);
+    };
+    exactTotals(d, {
+      taxableCents: sumOf("taxableCents"),
+      vatBp: doc.totals.vatBp,
+      vatCents: sumOf("vatCents"),
+      irpfBp: 0,
+      irpfCents: sumOf("irpfCents"),
+      grandCents: sumOf("grandCents"),
+    });
+    if (extras.length) {
+      const extraBase = sumOf("taxableCents") - doc.totals.taxableCents;
+      /* What was agreed, what was added, then the totals of both — so the
+         updated figure never stands without the two numbers it is made of.
+         An extra at another tax rate gets its own tax line rather than being
+         summed under the budget's rate, which would print a wrong label. */
+      d.totals.unshift(
+        ["Presupuesto aceptado", eur(doc.totals.taxableCents)],
+        ["Extras aceptados", eur(extraBase)],
+      );
+      const mixed = extras.some(function (x) {
+        return x.totals.vatBp !== doc.totals.vatBp;
+      });
+      if (mixed) {
+        const byRate = {};
+        [doc.totals]
+          .concat(
+            extras.map(function (x) {
+              return x.totals;
+            }),
+          )
+          .forEach(function (t) {
+            byRate[t.vatBp] = (byRate[t.vatBp] || 0) + t.vatCents;
+          });
+        const at = d.totals.findIndex(function (r) {
+          return /^Impuesto /.test(r[0]);
+        });
+        d.totals.splice.apply(
+          d.totals,
+          [at, 1].concat(
+            Object.keys(byRate)
+              .map(Number)
+              .sort(function (a, z) {
+                return z - a;
+              })
+              .map(function (bp) {
+                return ["Impuesto " + bp / 100 + " %", eur(byRate[bp])];
+              }),
+          ),
+        );
+      }
+    }
+    d.facts[0][1] = eur(sumOf("taxableCents"));
     if (b.paymentConditions) d.payment = [b.paymentConditions].concat(d.payment.slice(1));
     /* SUPUESTOS AND EXCLUSIONES REACH THE PAPER.
        The engine has always emitted both — the visit records them and

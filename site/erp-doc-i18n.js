@@ -138,6 +138,9 @@
     Validez: ["Validez", "Validesa", "Validity"],
     "Total contratado": ["Total contratado", "Total contractat", "Contract total"],
     "Base imponible": ["Base imponible", "Base imposable", "Taxable base"],
+    // A6 · an accepted budget printed with the adicionales accepted on top.
+    Extras: ["Extras", "Extres", "Extras"],
+    "Extras aceptados": ["Extras aceptados", "Extres acceptats", "Accepted extras"],
     /* PK10-S5 · the preview's own note about itself. The system speaking on
        the document, not anything the document says — so it belongs here with
        the labels rather than in the facts, where it was written in Spanish and

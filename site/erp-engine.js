@@ -4884,6 +4884,38 @@
      * one predicate is the whole gate. A job with no contract has no annex to
      * sign, and `_annexApplied` says yes to what it cannot find.
      */
+    /**
+     * The extras a customer has ACCEPTED on top of a budget (A6).
+     *
+     * The operator (10/12): approved adicionales attach to the original
+     * budget, in a section at the bottom, with the total updated — and stay
+     * separate until accepted. So: every adicional budget raised on the job
+     * this budget became, whose customer said yes, oldest first. A draft or an
+     * adicional still with the customer is not here; it is not part of what
+     * was agreed yet. Acceptance, not the signed annex, is the line the
+     * operator drew — the annex is how the job absorbs it, a later step.
+     *
+     * Each carries its own rendered document and totals, so a reader never
+     * has to recompute what the adicional's own paper already said.
+     */
+    budgetExtras(budgetId) {
+      const p = this.state.projects.find((x) => x.budgetId === budgetId);
+      if (!p) return [];
+      return this.state.budgets
+        .filter((b) => b.variationOf === p.id && b.acceptedVersionId)
+        .map((b) => {
+          const v = this.version(b.id, b.acceptedVersionId);
+          return {
+            budgetId: b.id,
+            number: b.adiNumber || b.number,
+            reason: b.internalRef || "",
+            acceptedOn: (v.customerResponse && v.customerResponse.date) || v.date || "",
+            totals: this.budgetTotals(b.id, b.acceptedVersionId),
+            doc: this.renderBudgetDoc(b.id, b.acceptedVersionId),
+          };
+        })
+        .sort((x, y) => (x.acceptedOn < y.acceptedOn ? -1 : x.acceptedOn > y.acceptedOn ? 1 : 0));
+    }
     projectVariations(projectId) {
       return this.state.budgets.filter(
         (b) =>

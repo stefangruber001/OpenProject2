@@ -13319,3 +13319,28 @@ una lista desde el 07/10. **Decisiones:**
 - El conector rechaza un tipo que no sea legal y explica cómo registrar la
   cuota redondeada (tipo legal + cuota tal cual). Una factura con varios tipos
   se registra en el ERP mientras la gestoría decide C6 (LEGAL_REVIEW §16).
+
+## S193 · Presupuestos: orden por estado (A3) y extras aceptados al pie (A6) (2026-12-12)
+
+**A3** (reunión 26/11): la lista de presupuestos va aceptados → enviados →
+borradores → rechazados → caducados. Dentro de aceptados, el más antiguo
+primero (como ya pedía el cliente). Sólo cambia el orden de `BUD_STAGES`.
+
+**A6** (chat y audio 10/12): los adicionales aprobados se añaden al presupuesto
+original en una sección «Extras» al final, con el total actualizado; mientras no
+se aceptan, van aparte. **Decisiones:**
+
+- **«Aprobado» = aceptado por el cliente** (`acceptedVersionId`), no el anexo
+  firmado: es la línea que dibujó el operador; el anexo es cómo la obra lo
+  absorbe después. Uno enviado y sin respuesta, o en borrador, no aparece.
+- **Sólo en la versión aceptada** del presupuesto original, en pantalla y en el
+  PDF/Word: una banda «Extras» con una partida por adicional (número ADI y
+  motivo) y sus líneas. El pie dice presupuesto aceptado, extras aceptados,
+  base, IVA y total actualizados. Un extra con otro tipo de IVA lleva su propia
+  línea de impuesto. Un borrador o una versión anterior se imprimen como antes.
+- **Nada se copia:** el presupuesto aceptado sigue congelado; los extras se leen
+  de sus propios presupuestos cada vez (`budgetExtras`). Cada adicional sigue
+  teniendo su propio documento ADI para el cliente.
+- En pantalla, la columna de la derecha del presupuesto aceptado muestra
+  «Extras aceptados» con cada adicional (enlace a él), el presupuesto aceptado y
+  el total con extras.
