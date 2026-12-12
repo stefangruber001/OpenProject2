@@ -4135,6 +4135,49 @@ async function testSupplierBillEntry(browser, base) {
       );
     else bad("S184: withholding on the bill form", JSON.stringify(irpf));
 
+    /* S192 · THE EXPORT NEVER INVENTS A TAX RATE. A supplier who rounds the
+       tax line by line (365,00 → 76,69) is 21 %, not 21,01 %; a document that
+       mixes 21 % and 10 % says «Varios». */
+    await pg.evaluate(() => {
+      const sup = erp.state.parties.find((p) =>
+        (p.roles || []).some((r) => ["supplier", "subcontractor", "selfEmployed"].includes(r)),
+      );
+      const bill = (number, baseCents, vatCents) =>
+        erp.registerBill(
+          {
+            supplierId: sup.id,
+            number,
+            date: erp.today,
+            baseCents,
+            vatCents,
+            allocations: [{ overheadCategory: "office", kind: "other", amountCents: baseCents }],
+          },
+          "e2e",
+        );
+      bill("E2E-VAT-ROUND", 36500, 7669);
+      bill("E2E-VAT-MIXED", 10000, 1550);
+      goTab("supplier-invoices", "_supplierBills");
+    });
+    await pg.waitForTimeout(600);
+    await pg.locator("#mlExp").click();
+    const [vatDl] = await Promise.all([
+      pg.waitForEvent("download", { timeout: 20000 }).catch(() => null),
+      pg.locator("#mlExpCsv").click(),
+    ]);
+    const vatCsv = vatDl ? (await import("node:fs")).readFileSync(await vatDl.path(), "utf8") : "";
+    const vatLine = (n) => (vatCsv.split(/\r?\n/).find((l) => l.includes(n)) || "").split(/[;,]/);
+    const rounded = vatLine("E2E-VAT-ROUND");
+    const mixed = vatLine("E2E-VAT-MIXED");
+    if (
+      rounded.some((c) => c.replace(/"/g, "") === "21") &&
+      !/21[.,]01/.test(rounded.join(";")) &&
+      mixed.some((c) => c.replace(/"/g, "") === "Varios")
+    )
+      ok(
+        "S192: the supplier-invoice export shows 21 for a rounded tax line and «Varios» for mixed rates",
+      );
+    else bad("S192: VAT rate in the export", JSON.stringify({ rounded, mixed, got: !!vatDl }));
+
     // ── a photographed document becomes that invoice ──
     const capId = await pg.evaluate(() => {
       const sup = erp.state.parties.find((p) =>
@@ -5574,7 +5617,9 @@ async function testCapture(browser, base) {
       chip.click();
       await new Promise((r) => setTimeout(r, 500));
       const shown = document.querySelectorAll("#view table.mlist tr.click").length;
-      const truth = erp.state.captured.filter((c) => !c.allocations.length).length;
+      /* S191: a document registered straight to a bill is allocated through
+         that bill, so «sin asignar» means no destination by EITHER door. */
+      const truth = erp.state.captured.filter((c) => !erp.captureAllocations(c).length).length;
       document.getElementById("capPend").click();
       await new Promise((r) => setTimeout(r, 500));
       return {
@@ -6233,6 +6278,53 @@ async function testOlderPhone(browser, base) {
     if (direct.multiple && direct.added === 2 && direct.pending && !direct.screen)
       ok("S188: with the connector on, two files upload straight to pending — no reader screen");
     else bad("S188: direct upload to pending", JSON.stringify(direct));
+
+    /* S191 · A DOCUMENT REGISTERED STRAIGHT TO A BILL READS AS ALLOCATED.
+       The chat connector registers from the file without splitting the
+       document itself; the register must show the bill's destination and the
+       note that says which part of the invoice it is. */
+    const viaBill = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      // The newest, so it is on the first page of the register.
+      const cap = erp.state.captured
+        .slice()
+        .reverse()
+        .find((c) => !c.billId && !c.allocations.length && c.imageRef);
+      const sup = erp.state.parties.find(
+        (p) => p.active !== false && (p.roles || []).includes("supplier") && p.taxId,
+      );
+      if (!cap || !sup) return { setup: false };
+      const pendingText = () => (document.querySelector("#capPend b") || {}).textContent || "";
+      render();
+      await sleep(300);
+      const before = Number(pendingText());
+      erp.registerBill(
+        {
+          supplierId: sup.id,
+          number: "S191-NOTA-1",
+          date: erp.today,
+          baseCents: 10000,
+          vatCents: 2100,
+          capId: cap.id,
+          allocations: [
+            { overheadCategory: "vehicles", kind: "other", amountCents: 10000, note: "Portes" },
+          ],
+        },
+        "e2e",
+      );
+      render();
+      await sleep(400);
+      const cells = [...document.querySelectorAll("#capReg td")].map((td) => td.textContent);
+      return {
+        setup: true,
+        shown: cells.some((t) => t.includes("Vehículos (Portes)")),
+        before,
+        after: Number(pendingText()),
+      };
+    });
+    if (viaBill.setup && viaBill.shown && viaBill.after === viaBill.before - 1)
+      ok("S191: a document registered straight to a bill shows the bill's allocation and its note");
+    else bad("S191: bill allocation shown on its document", JSON.stringify(viaBill));
   } catch (e) {
     bad("older phone (PK10-S1)", String(e).slice(0, 200));
   } finally {

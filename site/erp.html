@@ -20161,13 +20161,19 @@
 
       /** How a document's allocation reads in a table cell. */
       function capAllocationText(c) {
-        if (!c.allocations.length) return '<span class="pill y">Sin asignar</span>';
+        /* The bill's rows when the document went straight to a bill (the chat
+           connector does), so a registered, allocated invoice does not read
+           «Sin asignar» here. A row's note travels with it. */
+        const rows = erp.captureAllocations(c);
+        if (!rows.length) return '<span class="pill y">Sin asignar</span>';
         return esc(
-          c.allocations
-            .map((a) =>
-              a.projectId
-                ? erp.project(a.projectId).code + (a.chapterNum ? " · " + a.chapterNum : "")
-                : OVERHEAD_LABEL[a.overheadCategory] || a.overheadCategory,
+          rows
+            .map(
+              (a) =>
+                (a.projectId
+                  ? erp.project(a.projectId).code + (a.chapterNum ? " · " + a.chapterNum : "")
+                  : OVERHEAD_LABEL[a.overheadCategory] || a.overheadCategory) +
+                (a.note ? " (" + a.note + ")" : ""),
             )
             .join(", "),
         );
@@ -20244,9 +20250,10 @@
           <div style="padding:10px 12px 12px"><button class="btn primary" id="cd_bill">Registrar como factura</button></div>`;
         else if (c.billId)
           billBlock = `<div class="daylist" style="border-top:1px solid var(--hair)"><div class="it"><span style="flex:1">Factura de proveedor</span><span class="pill g">Registrada</span></div></div>`;
+        const capRows = erp.captureAllocations(c);
         capAlloc = (
-          c.allocations.length
-            ? c.allocations
+          capRows.length
+            ? capRows
             : [
                 {
                   projectId: "",
@@ -25242,7 +25249,9 @@
           if (capWork) return captureValidate(v);
           $("#sub").textContent =
             "Fotografía o sube una factura, albarán o ticket y asígnalo a un proyecto o a gastos generales. Nada se valida sin confirmación humana.";
-          const pendingCount = erp.state.captured.filter((c) => !c.allocations.length).length;
+          const pendingCount = erp.state.captured.filter(
+            (c) => !erp.captureAllocations(c).length,
+          ).length;
           v.innerHTML = `<div id="capReg"></div>
         <div class="card"><div class="daylist"><div class="it">Un PDF con texto se lee al instante y sin descargar nada. Una foto o un escaneado necesitan el lector de imágenes: unos 7 MB que se descargan la primera vez que hagan falta. Prepárelo con wifi si va a trabajar en una obra sin cobertura.</div></div></div>`;
 
@@ -25288,7 +25297,7 @@
             baseRows: erp.state.captured
               .slice()
               .reverse()
-              .filter((c) => !capPendingOnly || !c.allocations.length)
+              .filter((c) => !capPendingOnly || !erp.captureAllocations(c).length)
               .map((c) => ({ ...c, dupOf: capDup[c.id] || null })),
             matches: (c, q) =>
               [
@@ -25898,12 +25907,25 @@
           /* The rate as the document has it. A bill typed in by hand carries
              its tax as an amount and the general rate as a default, so when
              the two disagree the rate is the one the amount implies. */
+          /* …and never a rate that does not exist. Dividing the amount by the
+             base printed 21,01 % for a supplier who rounds the tax line by
+             line (365,00 → 76,69), and the export carried it to the gestoría.
+             A rate is a legal one or none: the nearest legal rate when the
+             amount is within rounding of it (0,1 % of the base, at least five
+             cents), and «Varios» when the document clearly mixes rates. The
+             amount itself is never touched — it is what the paper says. 4 %
+             is not offered on our own documents but can arrive on theirs. */
+          const LEGAL_BP = [...new Set([...(ErpEngine.LISTS.vatRates || []), 400])];
           const vatPctOf = (b) => {
             if (!b.baseCents) return "";
-            const byRate = Math.round((b.baseCents * (b.vatBp || 0)) / 10000);
-            return Math.abs(byRate - b.vatCents) <= 1
-              ? String((b.vatBp || 0) / 100)
-              : String(Math.round((b.vatCents * 10000) / b.baseCents) / 100);
+            const byRate = (r) => Math.round((b.baseCents * r) / 10000);
+            if (Math.abs(byRate(b.vatBp || 0) - b.vatCents) <= 1)
+              return String((b.vatBp || 0) / 100);
+            const slack = Math.max(5, Math.round(Math.abs(b.baseCents) / 1000));
+            const near = LEGAL_BP.map((r) => ({ r, d: Math.abs(byRate(r) - b.vatCents) }))
+              .filter((x) => x.d <= slack)
+              .sort((x, y) => x.d - y.d)[0];
+            return near ? String(near.r / 100) : "Varios";
           };
           const findText = (r) => {
             const b = billById.get(r.id) || {};
@@ -33154,6 +33176,10 @@
        * with a pill that says whether they agree. A footing that is asserted
        * beats one the reader has to perform.
        */
+      /** A cost row's note — why this share landed here — under its supplier. */
+      function lineNoteHtml(note) {
+        return note ? `<div style="color:var(--muted);font-size:12px">${esc(note)}</div>` : "";
+      }
       function lineCostsDrawer(projectId, chapterNum, lineId) {
         const SRC2 = { bill: "Factura", labour: "Horas", movement: "Banco", capture: "Documento" };
         /* What the money bought, in the words the cost was booked under. Built
@@ -33188,7 +33214,7 @@
               `<td>${r.date ? fmtD(r.date) : "—"}</td>` +
               `<td>${esc(SRC2[r.source] || r.source)}</td>` +
               `<td translate="no">${esc(r.ref || "—")}</td>` +
-              `<td>${r.party ? esc(r.party) : "—"}</td>` +
+              `<td>${r.party ? esc(r.party) : "—"}${lineNoteHtml(r.note)}</td>` +
               `<td translate="no">${r.taxId ? esc(r.taxId) : "—"}</td>` +
               `<td>${esc(KIND_LABEL[r.kind] || "—")}</td>` +
               `<td class="num" translate="no">${eur(r.amountCents)}</td>`;

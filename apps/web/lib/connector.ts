@@ -328,7 +328,7 @@ export const TOOLS = [
         asignacion: {
           type: "array",
           description:
-            "A dónde va la base. Cada fila: obra_id O gasto_general; con obra, partida y subpartida_id si se conocen; tipo de coste; importe en euros (puede omitirse si hay una sola fila: toda la base).",
+            "A dónde va la base. Cada fila: obra_id O gasto_general; con obra, partida y subpartida_id si se conocen; tipo de coste; importe en euros (puede omitirse si hay una sola fila: toda la base); y una nota corta que diga qué parte de la factura es (obligatoria en la práctica cuando se reparte por artículos o porcentajes).",
           items: {
             type: "object",
             properties: {
@@ -338,6 +338,12 @@ export const TOOLS = [
               subpartida_id: { type: "string" },
               tipo: { type: "string", enum: Object.keys(COST_KIND_LABEL) },
               importe: { type: "number" },
+              nota: {
+                type: "string",
+                maxLength: 200,
+                description:
+                  "Qué parte de la factura es y por qué va aquí, p. ej. «Sanitarios 75 %» o «Azulejos baño». Queda guardada en el ERP junto al importe.",
+              },
             },
             additionalProperties: false,
           },
@@ -546,6 +552,7 @@ interface AllocRow {
   lineId?: string | null;
   kind?: string;
   amountCents: number;
+  note?: string;
 }
 interface AllocProject {
   id: string;
@@ -686,6 +693,7 @@ function allocationOptions(erp: AllocErp, args: Record<string, unknown>): string
                   nombre: OVERHEAD_LABEL[a.overheadCategory || ""] || a.overheadCategory || "",
                 }),
             tipo: a.kind || "material",
+            ...(a.note ? { nota: a.note } : {}),
             porcentaje: b.baseCents ? Math.round((a.amountCents / b.baseCents) * 1000) / 10 : 0,
           })),
         }))
@@ -907,6 +915,20 @@ async function writeTool(
           (squashTax(b.number) === key || (ref && squashTax(b.supplierDocRef) === ref)),
       );
       if (dup) throw new Error(`La factura ${number} de ${sup.name} ya está registrada.`);
+      /* A RATE THAT EXISTS. The amount is the paper's and may carry the
+         supplier's rounding; the rate is what the books file it under, and
+         21,01 % is not one. 4 % is legal on a supplier's invoice although
+         our own documents never use it. */
+      const vatBp = Math.round(Number(args.iva_pct) * 100);
+      const legal = [...new Set([...LISTS.vatRates, 400])];
+      if (!legal.includes(vatBp))
+        throw new Error(
+          `El IVA ${Number(args.iva_pct)} % no es un tipo legal (${legal
+            .map((r) => r / 100 + " %")
+            .join(
+              ", ",
+            )}). Si la cuota no cuadra exacta con el tipo por el redondeo del proveedor, indica el tipo legal y la cuota tal cual aparece en la factura; si la factura mezcla tipos, dímelo y se registra en el ERP.`,
+        );
       const allocations = buildAllocations(erp, rowsIn, euros(args.base), LISTS);
       if (!allocations.length && erp.requireCostDestination())
         throw new Error(
@@ -921,7 +943,7 @@ async function writeTool(
           date: args.fecha,
           dueDate: args.vencimiento || null,
           baseCents: euros(args.base),
-          vatBp: Math.round(Number(args.iva_pct) * 100),
+          vatBp,
           vatCents: euros(args.cuota_iva),
           irpfBp: Math.round(retPct * 100),
           ...(args.retencion != null ? { irpfCents: euros(args.retencion) } : {}),
@@ -986,12 +1008,17 @@ function buildAllocations(
       amountCents = baseCents;
     } else amountCents = euros(r.importe);
     if (!(amountCents > 0)) throw new Error(`El importe tiene que ser positivo${n}.`);
+    const noteText = String(r.nota ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 200);
+    const note = noteText ? { note: noteText } : {};
     if (ovh) {
       if (!lists.overheadCategories.includes(ovh))
         throw new Error(`Gasto general desconocido: ${ovh}${n}.`);
       if (r.partida || r.subpartida_id)
         throw new Error(`Un gasto general no lleva partida ni subpartida${n}.`);
-      return { projectId: null, overheadCategory: ovh, kind, amountCents };
+      return { projectId: null, overheadCategory: ovh, kind, amountCents, ...note };
     }
     const p = erp.state.projects.find((x) => x.id === obra || x.code === obra);
     if (!p) throw new Error(`No hay ninguna obra con id o código «${obra}»${n}.`);
@@ -1003,6 +1030,7 @@ function buildAllocations(
       lineId: r.subpartida_id ? String(r.subpartida_id) : null,
       kind,
       amountCents,
+      ...note,
     };
   });
 }
@@ -1016,7 +1044,7 @@ function describeAllocations(erp: ErpLike, rows: AllocRow[]): string {
           (a.chapterNum ? ` · partida ${a.chapterNum}` : "") +
           (a.lineId ? " · subpartida" : "")
         : OVERHEAD_LABEL[a.overheadCategory || ""] || a.overheadCategory || "";
-      return `${where}: ${(a.amountCents / 100).toFixed(2)} €`;
+      return `${where}: ${(a.amountCents / 100).toFixed(2)} €${a.note ? ` (${a.note})` : ""}`;
     })
     .join("; ");
 }

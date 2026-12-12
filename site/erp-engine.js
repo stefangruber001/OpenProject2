@@ -7566,6 +7566,27 @@
       return Math.max(0, total - vat);
     }
 
+    /**
+     * Where a document's cost went, whichever door allocated it.
+     *
+     * A document split on its own screen carries the rows itself. One that was
+     * registered as a bill without that step — the chat connector registers
+     * straight from the file — carries none, and its bill (or bills, when one
+     * file held several invoices) holds the answer. Read from there rather
+     * than copied onto the document: a copy is a second record of one fact,
+     * and it would go stale the first time the bill is reallocated.
+     */
+    captureAllocations(c) {
+      if (c.allocations && c.allocations.length) return c.allocations;
+      const ids = (c.billIds && c.billIds.length ? c.billIds : [c.billId]).filter(Boolean);
+      const out = [];
+      for (const id of ids) {
+        const b = this.state.bills.find((x) => x.id === id);
+        if (b) out.push(...(b.allocations || []));
+      }
+      return out;
+    }
+
     allocateCapture(capId, allocations, user) {
       // CAP-03/07: one project, split, or overhead
       const c = this.state.captured.find((x) => x.id === capId);
@@ -9608,6 +9629,7 @@
           lineId: a.lineId || null,
           kind: a.kind || "material",
           amountCents,
+          ...(a.note ? { note: a.note } : {}),
         };
       });
     }
@@ -12281,6 +12303,9 @@
             lineId: a.lineId || null,
             kind: a.kind || "material",
             amountCents: b.creditNoteFor ? -a.amountCents : a.amountCents,
+            // Why this share landed here, in the words of whoever split it
+            // («Sanitarios 75 %»). Empty on every row written without one.
+            note: a.note || "",
           });
         });
       });
@@ -12495,6 +12520,7 @@
           kind: r.kind || "",
           lineId: r.lineId,
           amountCents: r.amountCents,
+          note: r.note || "",
         }));
     }
     chapterEconomics(projectId) {

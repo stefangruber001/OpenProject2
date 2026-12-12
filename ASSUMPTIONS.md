@@ -13284,3 +13284,38 @@ Las tres opciones del operador: 1) dejarla sin asignar, 2) obra o gasto general
   asigna sin el «sí». Los mensajes del motor llegan en inglés y Claude los
   explica en castellano (sus instrucciones lo piden).
 - Sigue sólo en desarrollo.
+
+## S191 · Una nota en cada fila del reparto (2026-12-12)
+
+El operador (12/12) quiere conservar en el ERP por qué una parte de una factura
+fue a una obra («Sanitarios 75 %»), porque el chat se borra. **Decisiones:**
+
+- **`note` en cada asignación**, opcional y de hasta 200 caracteres. La escribe
+  Claude (`nota` en `asignacion`) y viaja con la fila: Avance económico ›
+  documentos de una subpartida la enseña bajo el proveedor y el registro de
+  Documentos la pone entre paréntesis tras el destino.
+- **De paso, un hueco de la 3b:** un documento registrado directamente como
+  factura (lo que hace el conector) no tenía reparto propio y en Documentos
+  salía «Sin asignar» aunque la factura estuviera asignada. `captureAllocations`
+  lee el reparto del documento y, si no tiene, el de su factura o facturas. Se
+  lee, no se copia: una copia quedaría vieja al reasignar la factura. El filtro
+  y el contador «Sin asignar» usan la misma regla.
+- Reasignar después desde la pantalla no conserva la nota: es una decisión
+  nueva y la escribe quien reasigna.
+
+## S192 · Nunca un tipo de IVA que no existe (C3, 2026-12-12)
+
+La exportación de facturas de proveedor calculaba el «IVA %» dividiendo la
+cuota por la base, y un proveedor que redondea por líneas (365,00 → 76,69) salía
+como 21,01 % camino de la gestoría. Las facturas emitidas ya elegían el tipo de
+una lista desde el 07/10. **Decisiones:**
+
+- La columna da el tipo guardado si cuadra; si no, el tipo legal más cercano
+  cuando la cuota está dentro del redondeo (0,1 % de la base, mínimo 5
+  céntimos), y «Varios» si la factura mezcla tipos. La cuota nunca se toca.
+- **4 % se acepta en facturas de proveedor** (superreducido) aunque nuestros
+  documentos no lo ofrecen. Reversible: está en una línea del conector y otra
+  de la pantalla.
+- El conector rechaza un tipo que no sea legal y explica cómo registrar la
+  cuota redondeada (tipo legal + cuota tal cual). Una factura con varios tipos
+  se registra en el ERP mientras la gestoría decide C6 (LEGAL_REVIEW §16).

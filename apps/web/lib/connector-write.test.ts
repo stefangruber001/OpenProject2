@@ -480,11 +480,38 @@ describe("connector allocation (session 3b)", () => {
       ...BILL,
       proveedor_id: sup,
       asignacion: [
-        { obra_id: one.prj.id, subpartida_id: one.alicatado.id, importe: 200 + 34 },
-        { obra_id: two.prj.id, subpartida_id: two.muebles.id, importe: 102 },
+        {
+          obra_id: one.prj.id,
+          subpartida_id: one.alicatado.id,
+          importe: 200 + 34,
+          nota: "Azulejos 200 € + sanitarios 25 %",
+        },
+        {
+          obra_id: two.prj.id,
+          subpartida_id: two.muebles.id,
+          importe: 102,
+          nota: "  Sanitarios\n 75 %  ",
+        },
       ],
     });
     expect(r.error).toBe(false);
+    expect(r.text).toMatch(/102\.00 € \(Sanitarios 75 %\)/);
+    /* The note is kept on the bill and reaches what the screens read: the
+       subpartida's documents and the document register's allocation. */
+    const d: any = ERP.from(JSON.parse(JSON.stringify(store.state))); // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(d.chapterCosts(two.prj.id, "2")).toEqual([
+      expect.objectContaining({ amountCents: 10200, note: "Sanitarios 75 %" }),
+    ]);
+    const cap = d.state.captured.find((c: { id: string }) => c.id === "cap_a");
+    expect(cap.allocations).toEqual([]);
+    expect(d.captureAllocations(cap).map((a: { note: string }) => a.note)).toEqual([
+      "Azulejos 200 € + sanitarios 25 %",
+      "Sanitarios 75 %",
+    ]);
+    const hist = JSON.parse(
+      (await call("opciones_de_asignacion", { proveedor_id: sup })).text,
+    ).historial_del_proveedor;
+    expect(hist[0].asignacion[1].nota).toBe("Sanitarios 75 %");
     expect(
       doc().state.bills[0].allocations.map((a: { projectId: string; amountCents: number }) => [
         a.projectId,
@@ -494,6 +521,32 @@ describe("connector allocation (session 3b)", () => {
       [one.prj.id, 23400],
       [two.prj.id, 10200],
     ]);
+  });
+
+  it("refuses a tax rate that does not exist, and keeps the supplier's rounded amount", async () => {
+    const sup = await supplierId();
+    const base = {
+      ...BILL,
+      proveedor_id: sup,
+      base: 365,
+      asignacion: [{ gasto_general: "office" }],
+    };
+    const bad = await call("registrar_factura", {
+      ...base,
+      iva_pct: 21.01,
+      cuota_iva: 76.69,
+      total: 441.69,
+    });
+    expect(bad.error).toBe(true);
+    expect(bad.text).toMatch(/no es un tipo legal/);
+    const ok = await call("registrar_factura", {
+      ...base,
+      iva_pct: 21,
+      cuota_iva: 76.69,
+      total: 441.69,
+    });
+    expect(ok.error).toBe(false);
+    expect(doc().state.bills[0]).toMatchObject({ vatBp: 2100, vatCents: 7669 });
   });
 
   it("takes a job without its subpartida when the company allows it", async () => {

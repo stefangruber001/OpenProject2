@@ -5131,3 +5131,13 @@ herramientas de escritura.
 - Instrucciones del proyecto actualizadas (opciones numeradas, aviso si se
   supera la subpartida).
 - Pruebas: web 229/229 (5 nuevas). Sólo en desarrollo, no publicado.
+
+## S191 · Nota por fila del reparto · S192 · IVA % legal (C3)
+
+- Cada fila de `asignacion` lleva `nota`; se ve en los documentos de una
+  subpartida y en el registro de Documentos. Un documento registrado por el
+  conector muestra el reparto de su factura (antes, «Sin asignar»).
+- Exportación de facturas de proveedor: tipo legal o «Varios», nunca 21,01 %.
+  El conector rechaza tipos que no existen.
+- Pruebas: web 231/231, navegador S191 + S192 (y ADM-03 ajustado a la regla
+  nueva), simulaciones, auditoría de traducción 158/158. Sólo en desarrollo.

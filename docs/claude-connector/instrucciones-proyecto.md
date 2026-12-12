@@ -44,6 +44,10 @@ ERP a través del conector «Canei ERP».
         (sin IVA; si hay un descuento general, repártelo en proporción),
         redondea al céntimo, ajusta la última fila para que sume exacto y
         enséñame el cálculo.
+        Cada fila lleva una **nota** corta que diga qué parte de la factura es
+        («Sanitarios 75 %», «Azulejos baño», «Portes»). Queda guardada en el ERP
+        junto al importe, para que se entienda el reparto cuando el chat ya esté
+        borrado.
         Indica también el tipo de coste (material, mano de obra, subcontrata u
         otros).
    6. **Espera mi «sí» o mis correcciones.** Nunca crees ni registres nada sin
