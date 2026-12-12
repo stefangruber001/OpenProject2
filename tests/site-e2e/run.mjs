@@ -10164,6 +10164,50 @@ async function testInvoiceGenerator(browser, base) {
       );
     else bad("S182: the earlier-invoice switch", JSON.stringify(sw));
 
+    /* C7 (audio 30/11) · AN INVOICE TO A BILLING CLIENT ASKS ABOUT THAT CLIENT.
+       A flat owner created under the manager, with no phone yet: the data gate
+       must send the operator to the OWNER's file, not the manager's — that was
+       the dead end where the new client seemed not to be accepted. */
+    const c7 = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const prj = erp.state.projects.find((p) => !p.closed && p.partyId);
+      if (!prj) return { prj: false };
+      const owner = erp.addParty(
+        {
+          name: "Propietario E2E sin teléfono",
+          roles: ["customer"],
+          taxId: "00000000T",
+          billStreet: "C/ E2E 1",
+          billPostalCode: "08001",
+          billCity: "Barcelona",
+          billingParentId: prj.partyId,
+        },
+        "bo",
+      );
+      invOpen(prj.id);
+      await sleep(600);
+      invWork.billToPartyId = owner.id;
+      invPaint();
+      await sleep(600);
+      const listed = [...document.querySelectorAll("#inv_to option")].some(
+        (o) => o.value === owner.id,
+      );
+      const fix = document.querySelector("#invFixParty");
+      if (!fix) return { prj: true, listed, fix: false };
+      fix.click();
+      await sleep(500);
+      const title = (document.querySelector("#dttl") || {}).textContent || "";
+      const opened = (document.querySelector("#e_name") || {}).value || title;
+      closeDrawer();
+      const back = document.querySelector("#invBack");
+      if (back) back.click();
+      await sleep(300);
+      return { prj: true, listed, fix: true, opened };
+    });
+    if (c7.listed && c7.fix && /Propietario E2E/.test(c7.opened || ""))
+      ok("C7: invoicing a billing client without a phone opens THAT client's file to complete it");
+    else bad("C7: the data gate follows the chosen recipient", JSON.stringify(c7));
+
     /* ---- EDITING AN ISSUED FACTURA, IN PLACE -----------------------------
      *
      * The mandate of 6 Nov, in the operator's words: «the whole idea is to

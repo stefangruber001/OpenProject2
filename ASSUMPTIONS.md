@@ -13182,3 +13182,34 @@ añade el control y los dos atajos que pidió el operador (y Stefan).
   `sharp` no carga, sale el original.
 
 Web 217/217 (+4 del conector), navegador +1.
+
+## S187 · Sesión de errores: el descuento que no se restaba (C2b) y el cliente que no se completaba (C7) (2026-12-12)
+
+Primera sesión del plan acordado (errores → conector 3a → 3b → piloto → Diorca).
+
+**C2b — partidas en negativo y lo facturable.** Reproducido: alicatado 1.000 +
+sanitarios 500 − descuento 105 = 1.395,00 de base; con las dos partidas reales
+«Terminado», el capítulo leía **108 %** y el generador ofrecía **1.506,60 €**.
+Causa: el avance de un capítulo se pesaba con TODAS sus líneas, y una línea de
+descuento nadie la marca como hecha. **Decisión:** el avance es el de las
+partidas positivas, con tope en 100 %, y se aplica al valor NETO del capítulo:
+la deducción se resta al ritmo del trabajo (a la mitad, la mitad; terminado,
+entera). Lo mismo en el avance global de la obra y en el estado «Terminado» del
+capítulo, que una línea de descuento sin marcar ya no bloquea (lo necesitará B5).
+Un capítulo hecho sólo de descuentos seguiría el avance de toda la obra; hoy el
+presupuesto no deja emitir uno así («Partida con margen negativo»).
+
+**C7 — el cliente nuevo de facturación.** No tengo el audio; lo reproducible en
+el código es esto: al facturar a un cliente de facturación (el propietario bajo
+el administrador) sin teléfono, la comprobación de datos y su botón «Completar
+los datos del cliente» miraban al cliente de la OBRA, no al elegido en «Facturar
+a». Se completaba la ficha equivocada y la factura seguía bloqueada. **Ahora
+miran al destinatario elegido.** Si el cliente se dio de alta desde Clientes y no
+desde la factura, no aparece en el desplegable por diseño (cada obra lista su
+pagador y los clientes que facturan bajo él): se añade con «Vincular un cliente
+que ya existe». Si el audio describe otra cosa, se reabre.
+
+C3 (21,01 %) espera la captura de pantalla.
+
+Pruebas: `tests/invoice-progress` 7/7 (nueva, en CI; 2/7 sin el arreglo), una
+comprobación nueva en el navegador; simulación anual 149/149.

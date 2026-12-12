@@ -6001,7 +6001,9 @@
         l.progressPct = Math.max(0, Math.min(100, Math.round(value || 0)));
         l.progress =
           l.progressPct >= 100 ? "done" : l.progressPct > 0 ? "inProgress" : "notStarted";
-        const pcts = c.lines.map((x) => x.progressPct || 0);
+        /* A deduction is never «done» on its own (nothing to build), so it
+           does not hold the chapter back from «Terminado». */
+        const pcts = c.lines.filter((x) => this._lineAmount(x) > 0).map((x) => x.progressPct || 0);
         c.progress = pcts.every((x) => x >= 100)
           ? "done"
           : pcts.some((x) => x > 0)
@@ -6023,16 +6025,29 @@
         .flatMap((x) => x.version.chapters)
         .filter((c) => c.section === "base")
         .map((c) => {
+          /* PROGRESS IS THE WORK'S, AND A DEDUCTION FOLLOWS IT. A negative
+             line — a discount, an item taken out — has nothing to build, so
+             nobody marks it «Terminado». Counted like any other line it sat at
+             0 % and pushed the chapter past 100 %: tiles 1.000 + sanitaryware
+             500 − discount 105 read 108 % done once the two real lines were
+             finished, and the invoice generator offered 1.506,60 € on a
+             1.395,00 € chapter (PRE-2026-0016, reported 04/12). So the
+             percentage comes from the positive lines only, and `doneCents`
+             applies it to the chapter's NET value: the discount is subtracted
+             in step with the work, all of it at 100 %. */
           let value = 0,
             done = 0;
           for (const l of c.lines) {
             if (l.pending) continue;
-            const qty = l.subLines.length ? this._aggSubLines(l.subLines) : l.qtyMilli;
-            const amount = l.lumpSum ? l.priceCents : mul(qty, l.priceCents);
+            const amount = this._lineAmount(l);
+            if (amount <= 0) continue;
             value += amount;
             done += (amount * (l.progressPct || 0)) / 100;
           }
-          return { num: c.num, progressPct: value ? Math.round((done / value) * 100) : 0 };
+          /* A chapter of deductions only — «Descuentos» on its own — has no
+             work of its own to follow, so it follows the whole job's. */
+          if (!value) return { num: c.num, progressPct: this.projectProgressPct(projectId) };
+          return { num: c.num, progressPct: Math.min(100, Math.round((done / value) * 100)) };
         });
     }
     /** Committed cost per chapter — orders and awarded subcontracts, net of returns (FIN-02, §4.1). */
@@ -6152,6 +6167,15 @@
         nextDates: dates.slice(0, 2),
       };
     }
+    /** A line's sale value as the budget states it (negative for a deduction). */
+    _lineAmount(l) {
+      return l.lumpSum
+        ? l.priceCents
+        : mul(
+            l.subLines && l.subLines.length ? this._aggSubLines(l.subLines) : l.qtyMilli,
+            l.priceCents,
+          );
+    }
     projectProgressPct(projectId) {
       // value-weighted, feeds progress invoicing (PLN-03)
       const p = this.project(projectId);
@@ -6161,13 +6185,13 @@
       const chs = this._projectVersions(p).flatMap((x) => x.version.chapters);
       for (const c of chs.filter((x) => x.section === "base"))
         for (const l of c.lines.filter((l) => !l.pending)) {
-          const amt = l.lumpSum
-            ? l.priceCents
-            : mul(l.subLines.length ? this._aggSubLines(l.subLines) : l.qtyMilli, l.priceCents);
+          // Deductions follow the work — see `chapterProgress`.
+          const amt = this._lineAmount(l);
+          if (amt <= 0) continue;
           total += amt;
           done += amt * ((l.progress === "done" ? 100 : l.progressPct || 0) / 100);
         }
-      return total ? Math.round((done / total) * 100) : 0;
+      return total ? Math.min(100, Math.round((done / total) * 100)) : 0;
     }
 
     /* =========================== CHG — change orders & extras =========================== */

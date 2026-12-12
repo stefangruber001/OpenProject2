@@ -175,6 +175,12 @@ jobs:
         if: always()
         run: node tests/prior-invoice-import/run.mjs
 
+      # Lo que se puede facturar por avance cuando el presupuesto lleva una
+      # partida en negativo (un descuento): la deducción sigue al trabajo.
+      - name: Invoicing by progress with negative line items
+        if: always()
+        run: node tests/invoice-progress/run.mjs
+
       # ORG-04 with the company's own convention: a business already on invoice
       # 56 cannot have a book that restarts at 1.
       - name: Document numbering (shape, starting point, year rule)

@@ -5096,3 +5096,13 @@ herramientas de escritura.
   el lector antiguo. «Sin archivo» de verdad en la lista. Fotos reducidas al
   enviarlas.
 - Sigue siendo de sólo lectura. Sesión 3: crear proveedor y registrar factura.
+
+## S187 · Errores: C2b y C7
+
+- **C2b**: una partida en negativo (descuento) ya se resta de lo facturable por
+  avance, al ritmo del trabajo; el capítulo ya no pasa del 100 % ni se queda sin
+  «Terminado» por el descuento.
+- **C7**: al facturar a un cliente de facturación, «Completar los datos del
+  cliente» abre la ficha de ESE cliente, no la del cliente de la obra.
+- C3 pendiente de la captura. Orden acordado: errores → conector 3a → 3b →
+  piloto del operador → Diorca.
