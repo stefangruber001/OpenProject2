@@ -238,7 +238,16 @@ describe("the Claude connector (dev-only feasibility)", () => {
     expect(tools.result.tools.map((t: { name: string }) => t.name)).toEqual([
       "listar_documentos_pendientes",
       "ver_documento",
+      "buscar_proveedor",
+      "crear_proveedor",
+      "registrar_factura",
     ]);
+    // Nothing that deletes or edits a registered record.
+    expect(
+      tools.result.tools.every(
+        (t: { annotations?: { destructiveHint?: boolean } }) => !t.annotations?.destructiveHint,
+      ),
+    ).toBe(true);
     const list = await (
       await mcp(tok.access_token, {
         jsonrpc: "2.0",

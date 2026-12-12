@@ -133,7 +133,7 @@ export async function GET(req: Request) {
   return page(
     "Conectar Claude con el ERP",
     `<p><b>${esc(ask.clientName)}</b> quiere acceder al ERP como <b>${esc(me.email)}</b>.</p>
-     <p>Podrá ver los documentos pendientes de registrar. <small>(En pruebas: sólo lectura. Puedes desconectarlo cuando quieras en Configuración › Empresa.)</small></p>
+     <p>Podrá ver los documentos pendientes, buscar y dar de alta proveedores y registrar facturas de proveedor, siempre después de que tú confirmes los datos en el chat. No puede borrar ni modificar lo ya registrado. <small>(En pruebas. Puedes desconectarlo cuando quieras en Configuración › Empresa.)</small></p>
      <form method="post">${hidden}<button class="yes" name="decision" value="allow">Permitir</button><button class="no" name="decision" value="deny">Cancelar</button></form>`,
   );
 }

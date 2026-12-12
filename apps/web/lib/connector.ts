@@ -205,6 +205,108 @@ export const TOOLS = [
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
+  {
+    name: "buscar_proveedor",
+    title: "Buscar un proveedor",
+    description:
+      "Busca proveedores en el ERP por NIF (exacto, sin importar guiones ni espacios) o por nombre (contiene). Devuelve id, razón social, NIF, dirección y retención de IRPF de la ficha. Úsalo SIEMPRE antes de crear uno. Sólo lectura.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        nif: { type: "string", description: "NIF/CIF del proveedor" },
+        nombre: { type: "string", description: "Nombre o parte del nombre" },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "crear_proveedor",
+    title: "Crear un proveedor",
+    description:
+      "Da de alta un proveedor con los datos de su factura. Sólo después de buscar_proveedor sin resultado Y de que el usuario haya confirmado los datos en el chat. Si el NIF ya existe en el ERP, devuelve ese registro en vez de duplicarlo.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        razon_social: { type: "string" },
+        nif: { type: "string" },
+        direccion: { type: "string" },
+        codigo_postal: { type: "string" },
+        poblacion: { type: "string" },
+        provincia: { type: "string" },
+        retencion_pct: {
+          type: "number",
+          description: "Retención IRPF que aplica a sus facturas (0 si ninguna)",
+        },
+        tipo_retencion: {
+          type: "string",
+          enum: ["profesional", "alquiler"],
+          description: "Sólo si retiene",
+        },
+        confirmado_por_el_usuario: {
+          type: "boolean",
+          description: "true sólo si el usuario ha confirmado estos datos",
+        },
+      },
+      required: ["razon_social", "nif", "confirmado_por_el_usuario"],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  {
+    name: "registrar_factura",
+    title: "Registrar una factura de proveedor",
+    description:
+      "Registra en el ERP la factura que hay en un documento pendiente, SIN asignar a obra ni gasto general (se asigna después en el ERP). Sólo cuando el usuario haya confirmado todos los datos en el chat. Importes en euros. El ERP comprueba que base + IVA − retención = total y que no esté ya registrada; si algo falla, lo rechaza y dice por qué. Si el documento contiene varias facturas, registra cada una con quedan_mas_facturas_en_el_documento = true salvo la última.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        documento_id: { type: "string" },
+        proveedor_id: { type: "string" },
+        numero: { type: "string", description: "Número fiscal de la factura, tal cual" },
+        referencia_proveedor: {
+          type: "string",
+          description: "Otra referencia del proveedor, si la hay",
+        },
+        fecha: { type: "string", description: "AAAA-MM-DD" },
+        vencimiento: { type: "string", description: "AAAA-MM-DD, si la factura lo indica" },
+        base: { type: "number" },
+        iva_pct: { type: "number" },
+        cuota_iva: { type: "number" },
+        retencion_pct: { type: "number" },
+        retencion: { type: "number" },
+        total: { type: "number" },
+        quedan_mas_facturas_en_el_documento: { type: "boolean" },
+        confirmado_por_el_usuario: {
+          type: "boolean",
+          description: "true sólo si el usuario ha confirmado estos datos",
+        },
+      },
+      required: [
+        "documento_id",
+        "proveedor_id",
+        "numero",
+        "fecha",
+        "base",
+        "iva_pct",
+        "cuota_iva",
+        "total",
+        "confirmado_por_el_usuario",
+      ],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
 ];
 
 type Content =
@@ -250,6 +352,8 @@ export async function callTool(
   name: string,
   args: Record<string, unknown>,
 ): Promise<{ content: Content[]; isError?: boolean }> {
+  if (name === "crear_proveedor" || name === "registrar_factura")
+    return writeTool(user, name, args);
   const { loadErp, blobStore } = await import("./erp-runtime");
   const { erp } = await loadErp(user.tenant);
   const state = (
@@ -336,5 +440,271 @@ export async function callTool(
     return { content: [head, text("Formato no previsto para la lectura: " + mime)], isError: true };
   }
 
+  if (name === "buscar_proveedor") {
+    const parties = ((state as unknown as { parties?: Party[] }).parties || []).filter(
+      (p) => p.active !== false && (p.roles || []).some((r) => SUPPLIER_ROLES.includes(r)),
+    );
+    const nif = squashTax(args.nif);
+    const q = fold(args.nombre);
+    if (!nif && !q) return { content: [text("Indica un NIF o un nombre.")], isError: true };
+    const hits = parties
+      .filter(
+        (p) =>
+          (nif && squashTax(p.taxId) === nif) ||
+          (q && (fold(p.name).includes(q) || (p.aliases || []).some((a) => fold(a).includes(q)))),
+      )
+      .slice(0, 10)
+      .map(supplierView);
+    return {
+      content: [
+        text(
+          hits.length
+            ? `${hits.length} proveedor(es):\n` + JSON.stringify(hits, null, 2)
+            : "Ningún proveedor coincide. Si los datos de la factura son correctos, se puede crear con crear_proveedor (tras confirmarlo el usuario).",
+        ),
+      ],
+    };
+  }
+
   throw new FactoryError("BAD_REQUEST", "Unknown tool: " + name);
+}
+
+/* ------------------------------------------------------------------ *
+ * Writing — session 3a
+ * ------------------------------------------------------------------ */
+
+const SUPPLIER_ROLES = ["supplier", "subcontractor", "selfEmployed"];
+
+interface Party {
+  id: string;
+  name: string;
+  taxId?: string;
+  roles?: string[];
+  active?: boolean;
+  aliases?: string[];
+  billStreet?: string;
+  billPostalCode?: string;
+  billCity?: string;
+  irpfApplies?: boolean;
+  irpfRateBp?: number;
+  irpfKind?: string;
+}
+
+function fold(v: unknown): string {
+  return String(v ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function squashTax(v: unknown): string {
+  return String(v ?? "")
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, "");
+}
+function supplierView(p: Party) {
+  return {
+    id: p.id,
+    razon_social: p.name,
+    nif: p.taxId || "",
+    direccion: [p.billStreet, p.billPostalCode, p.billCity].filter(Boolean).join(", "),
+    retencion_pct: p.irpfApplies ? (p.irpfRateBp || 0) / 100 : 0,
+    tipo_retencion:
+      p.irpfKind === "rent" ? "alquiler" : p.irpfKind === "professional" ? "profesional" : "",
+  };
+}
+const euros = (v: unknown): number => Math.round(Number(v) * 100);
+const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/**
+ * One write, the way the screens write: load the stored document, apply the
+ * change with the engine (its checks decide), save quoting the version that
+ * was loaded. If somebody saved in between, it is done once more on the fresh
+ * document rather than overwriting them. The audit names the person AND the
+ * route: «diorca@… · Claude».
+ */
+async function withDocument<T>(
+  user: ConnectorUser,
+  fn: (erp: ErpLike, who: string) => T,
+): Promise<T> {
+  const { loadErp, saveErpDocument } = await import("./erp-runtime");
+  const who = user.email + " · Claude";
+  for (let attempt = 0; ; attempt++) {
+    const { erp, version } = await loadErp(user.tenant);
+    const out = fn(erp as unknown as ErpLike, who);
+    try {
+      await saveErpDocument(user.tenant, (erp as unknown as ErpLike).toJSON(), version, who);
+      return out;
+    } catch (e) {
+      if (attempt === 0 && (e as { code?: string })?.code === "STALE_WRITE") continue;
+      throw e;
+    }
+  }
+}
+
+interface ErpLike {
+  state: {
+    parties: Party[];
+    captured: (Capture & { billIds?: string[]; sourcePath?: string })[];
+    bills: { id: string; supplierId: string; number: string; supplierDocRef?: string }[];
+    config?: { taxId?: string; requireCostDestination?: boolean };
+  };
+  toJSON(): unknown;
+  addParty(p: Record<string, unknown>, user: string): Party;
+  updateParty(id: string, patch: Record<string, unknown>, user: string): Party;
+  registerBill(
+    b: Record<string, unknown>,
+    user: string,
+  ): { id: string; number: string; totalCents: number };
+  attachBillDoc(id: string, doc: Record<string, unknown>, user: string): unknown;
+  setCaptureSupplier(capId: string, supplierId: string, user: string): unknown;
+  requireCostDestination(): boolean;
+}
+
+function refuse(msg: string) {
+  return { content: [text(msg)], isError: true };
+}
+
+async function writeTool(
+  user: ConnectorUser,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<{ content: Content[]; isError?: boolean }> {
+  /* NOT WITHOUT A YES. The tool cannot see the conversation, so it asks to be
+     told: a call that does not say the person confirmed is refused, and the
+     refusal tells Claude to go back and ask. */
+  if (args.confirmado_por_el_usuario !== true)
+    return refuse(
+      "Falta la confirmación del usuario. Enséñale los datos en el chat, espera su «sí» y vuelve a llamar con confirmado_por_el_usuario = true.",
+    );
+  try {
+    if (name === "crear_proveedor") {
+      const nif = squashTax(args.nif);
+      const nameIn = String(args.razon_social || "").trim();
+      if (!nif || !nameIn) return refuse("Hacen falta la razón social y el NIF.");
+      const res = await withDocument(user, (erp, who) => {
+        const same = erp.state.parties.find(
+          (p) => p.active !== false && squashTax(p.taxId) === nif,
+        );
+        if (same) {
+          if (!(same.roles || []).some((r) => SUPPLIER_ROLES.includes(r)))
+            erp.updateParty(same.id, { roles: (same.roles || []).concat("supplier") }, who);
+          return { party: same, existed: true };
+        }
+        const pct = Number(args.retencion_pct) || 0;
+        const party = erp.addParty(
+          {
+            name: nameIn,
+            taxId: nif,
+            roles: ["supplier"],
+            partyType: /^[A-HJNP-SUVW]/.test(nif) ? "company" : "individual",
+            billStreet: String(args.direccion || "").trim(),
+            billPostalCode: String(args.codigo_postal || "").trim(),
+            billCity: String(args.poblacion || "").trim(),
+            billProvince: String(args.provincia || "").trim(),
+            irpfApplies: pct > 0,
+            irpfRateBp: Math.round(pct * 100),
+            irpfKind:
+              pct > 0
+                ? args.tipo_retencion === "alquiler"
+                  ? "rent"
+                  : args.tipo_retencion === "profesional"
+                    ? "professional"
+                    : ""
+                : "",
+            sourceSystem: "Conector de Claude",
+          },
+          who,
+        );
+        return { party, existed: false };
+      });
+      return {
+        content: [
+          text(
+            (res.existed
+              ? "Ya existía un registro con ese NIF; se usa ése:\n"
+              : "Proveedor creado:\n") + JSON.stringify(supplierView(res.party), null, 2),
+          ),
+        ],
+      };
+    }
+
+    // registrar_factura
+    const docId = String(args.documento_id || "");
+    const supplierId = String(args.proveedor_id || "");
+    const number = String(args.numero || "").trim();
+    if (!number) return refuse("Falta el número de la factura.");
+    if (!isDate(args.fecha)) return refuse("La fecha tiene que ir como AAAA-MM-DD.");
+    if (args.vencimiento != null && args.vencimiento !== "" && !isDate(args.vencimiento))
+      return refuse("El vencimiento tiene que ir como AAAA-MM-DD.");
+    const more = args.quedan_mas_facturas_en_el_documento === true;
+    const bill = await withDocument(user, (erp, who) => {
+      const cap = erp.state.captured.find((c) => c.id === docId);
+      if (!cap) throw new Error(`No hay ningún documento con id «${docId}».`);
+      if (cap.billId) throw new Error("Ese documento ya está registrado.");
+      const sup = erp.state.parties.find((p) => p.id === supplierId);
+      if (!sup)
+        throw new Error(
+          `No hay ningún proveedor con id «${supplierId}». Búscalo con buscar_proveedor.`,
+        );
+      /* THE SAME INVOICE TWICE is refused here, not merely flagged: from a
+         chat, a second registration is a repeated call, never a decision. */
+      const key = squashTax(number);
+      const ref = squashTax(args.referencia_proveedor);
+      const dup = erp.state.bills.find(
+        (b) =>
+          b.supplierId === sup.id &&
+          (squashTax(b.number) === key || (ref && squashTax(b.supplierDocRef) === ref)),
+      );
+      if (dup) throw new Error(`La factura ${number} de ${sup.name} ya está registrada.`);
+      if (erp.requireCostDestination())
+        throw new Error(
+          "La empresa exige asignar cada factura a una obra o gasto general al registrarla (Configuración › Empresa: «Exigir que cada factura diga a dónde va»). Por ahora el conector registra sin asignar: desmarca esa casilla o regístrala en el ERP.",
+        );
+      const retPct = Number(args.retencion_pct) || 0;
+      const rec = erp.registerBill(
+        {
+          supplierId: sup.id,
+          number,
+          supplierDocRef: String(args.referencia_proveedor || "").trim(),
+          date: args.fecha,
+          dueDate: args.vencimiento || null,
+          baseCents: euros(args.base),
+          vatBp: Math.round(Number(args.iva_pct) * 100),
+          vatCents: euros(args.cuota_iva),
+          irpfBp: Math.round(retPct * 100),
+          ...(args.retencion != null ? { irpfCents: euros(args.retencion) } : {}),
+          expectTotalCents: euros(args.total),
+          allocations: [],
+          // The last invoice of a document takes the document itself; the
+          // ones before it carry it as their attachment, and the document
+          // stays pending until the last is registered.
+          ...(more ? {} : { capId: cap.id }),
+        },
+        who,
+      );
+      if (more && cap.imageRef)
+        erp.attachBillDoc(
+          rec.id,
+          { storageKey: cap.imageRef, name: cap.sourcePath || cap.id },
+          who,
+        );
+      cap.billIds = (cap.billIds || []).concat(rec.id);
+      erp.setCaptureSupplier(cap.id, sup.id, who);
+      return rec;
+    });
+    return {
+      content: [
+        text(
+          `Registrada: ${bill.number} · total ${(bill.totalCents / 100).toFixed(2)} € · sin asignar (se asigna en el ERP).` +
+            (more
+              ? " El documento sigue pendiente para las demás facturas."
+              : " El documento ya no está pendiente."),
+        ),
+      ],
+    };
+  } catch (e) {
+    return refuse("El ERP lo ha rechazado: " + ((e as Error)?.message || String(e)));
+  }
 }

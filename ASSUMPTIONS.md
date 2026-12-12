@@ -13230,3 +13230,30 @@ que seguía abriéndose. **Decisiones:**
   leer esos documentos. El flujo nuevo llega a producción con el conector.
 - Sin casilla en Configuración por ahora: va atado al conector, que es la
   opción más reversible. Si hace falta por empresa, es un ajuste pequeño.
+
+## S189 · Claude da de alta proveedores y registra facturas (sesión 3a, 2026-12-12)
+
+Orden acordado con el operador: «bugs → 3a → 3b → tu piloto → Diorka». La 3a
+cubre la opción 1 de asignación («dejarla en Asignación»). **Decisiones:**
+
+- **Tres herramientas nuevas en el conector:** `buscar_proveedor`,
+  `crear_proveedor` y `registrar_factura`. Las dos que escriben exigen
+  `confirmado_por_el_usuario: true`; las instrucciones del servidor obligan a
+  enseñar los datos y esperar el «sí». Es una salvaguarda de proceso, no
+  técnica: el ERP no puede saber si la persona lo dijo de verdad. Por eso la
+  auditoría registra «usuario · Claude» y nada se borra ni se modifica.
+- **Mismas reglas que la pantalla:** la factura pasa por el motor
+  (`registerBill`) con el total esperado, así que una suma que no cuadra se
+  rechaza igual que a mano. Se rechazan duplicados (mismo número o referencia
+  del mismo proveedor) y documentos ya registrados. Un NIF que ya existe no
+  crea otro proveedor: se reutiliza y se le añade el papel de proveedor.
+- **Asignación:** se registra sin destino (pendiente de asignar en el ERP). Si
+  la empresa tiene marcado «Exigir que cada factura diga a dónde va», el ERP lo
+  rechaza nombrando la casilla en vez de inventar una obra; la 3b añade elegir
+  obra/gastos generales y partidas.
+- **Varias facturas en un documento:** se registran una a una; el documento sólo
+  sale de pendientes con la última (`quedan_mas_facturas_en_el_documento`).
+- **Conflictos de escritura:** se carga, se aplica y se guarda con la versión;
+  si otra persona guardó entre medias se reintenta una vez sobre lo nuevo.
+- Sigue sólo en desarrollo; producción espera al piloto, a las palabras del
+  operador y a LEGAL_REVIEW §17.

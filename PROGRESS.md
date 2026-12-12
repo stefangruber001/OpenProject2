@@ -5112,3 +5112,12 @@ herramientas de escritura.
 - En Documentos, con el conector activo, subir uno o varios archivos los deja
   pendientes con un aviso y sin la pantalla del lector antiguo. Sin conector,
   igual que antes.
+
+## S189 · Conector 3a: proveedor + registro de factura desde Claude
+
+- Herramientas `buscar_proveedor`, `crear_proveedor`, `registrar_factura`
+  (con confirmación, duplicados, total esperado, retención, varias facturas por
+  documento, reintento ante escritura simultánea). Sin asignación (3b).
+- Instrucciones del proyecto de Claude: `docs/claude-connector/instrucciones-proyecto.md`.
+- Pruebas: web 224/224 (7 nuevas con el motor real), tipos, lint, build,
+  boundaries. Sólo en desarrollo, no publicado.
