@@ -5064,3 +5064,12 @@ Navegador local 962/962; en `0165b35`, CI, Site E2E y Deploy en verde; Deploy
 con `release` (run 48847471569): imágenes, smoke, promoción y verify en verde.
 Sin migración: volver atrás es revertir `0165b35` y liberar, o fijar
 `sha-6745b6c` en el servidor (docs/HANDOVER-OPS.md).
+
+## S185 · Conector de Claude — sesión 1 (viabilidad, sólo dev)
+
+- Inicio de sesión OAuth (registro dinámico, aprobación con el usuario del ERP,
+  PKCE) y endpoint MCP con dos herramientas de sólo lectura: documentos
+  pendientes y ver un documento (imagen o PDF). Sólo responde en desarrollo.
+- Falta la prueba real: el operador añade el conector en su Claude Pro contra
+  dev y comprueba que inicia sesión, lista y lee una imagen y un PDF.
+- LEGAL_REVIEW §17 abre la puerta legal antes de producción.

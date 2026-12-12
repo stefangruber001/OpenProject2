@@ -13101,3 +13101,43 @@ prompt, que quedan aquí:
   sus 142,50. No se toca ninguna factura registrada (regla del prompt).
 
 Carga de facturas 78/78 (+15), proveedores 49/49 (+6), navegador +1.
+
+## S185 · El ERP como conector de Claude: sesión 1, viabilidad (2026-12-12)
+
+El operador quiere que Diorca registre facturas desde su propio Claude (Pro),
+sin créditos extra: Claude lee el documento, ella confirma, y Claude crea el
+proveedor y la factura. Plan aprobado en cinco sesiones (viabilidad, lectura,
+escritura, piloto del operador en dev, réplica con Diorca en producción). Ésta
+es la primera.
+
+**Decisiones:**
+
+- **El documento entra primero en el ERP y Claude lo lee de allí**, no al revés:
+  Claude ve una imagen que se le da en el chat, pero no puede reenviar el
+  archivo original de forma fiable. Así el documento ya está adjunto desde el
+  principio.
+- **Sólo en desarrollo.** Cada ruta del conector contesta 404 si
+  `ERP_ENVIRONMENT` no es dev. Producción no lo ve hasta que el operador lo
+  diga y LEGAL_REVIEW §17 esté resuelto.
+- **Inicio de sesión OAuth sin tablas:** el registro dinámico de cliente, el
+  código de aprobación y los tokens son cadenas firmadas con una clave derivada
+  de SESSION_SECRET y de su propósito (no se puede presentar una como otra).
+  El código es de un solo uso (en memoria; un proceso sirve la instalación) y
+  está atado a PKCE S256. Token de acceso 1 h, de refresco 30 días. Cada uso
+  vuelve a comprobar que la cuenta sigue activa y tiene `erp.write` (oficina):
+  desactivar a alguien corta también su conector.
+- **Sólo se aceptan como vuelta la dirección de Claude** (claude.ai/claude.com)
+  y loopback para pruebas.
+- **La página de aprobación no está bajo /api**, para que el middleware lleve
+  al login y devuelva allí; las otras rutas del conector son públicas para la
+  puerta de sesión porque llevan su propia credencial (lista fijada en
+  `public-paths.test.ts`).
+- **Herramientas de esta sesión: dos, de sólo lectura**: listar documentos
+  pendientes y ver uno (imagen como imagen; PDF como recurso embebido — que
+  Claude lo lea es una de las cosas que esta prueba tiene que contestar).
+- vitest aprende el alias `@/` del tsconfig para poder probar los manejadores
+  de ruta tal como los importa la aplicación.
+
+Pruebas: 8 del conector (flujo completo, PKCE, un solo uso, refresco, cuenta
+sin permisos, cuenta desactivada, 404 fuera de dev), web 212/212, tipos, lint y
+build en verde.

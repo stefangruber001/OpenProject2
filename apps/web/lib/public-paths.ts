@@ -37,6 +37,16 @@ export const PUBLIC_EXACT: readonly string[] = [
   // no cookie. It reports whether the process is up and the database is
   // reachable — it exposes no company data.
   "/api/health",
+  // The Claude connector (dev only for now — every one of these answers 404
+  // outside the dev environment). They are public to the SESSION gate because
+  // they carry their own credential: /api/mcp refuses anything without a valid
+  // Bearer token, registration hands out only a signed list of Claude's own
+  // callback addresses, and the token endpoint trades nothing without a signed,
+  // single-use, PKCE-bound approval code. The approval page itself is NOT here:
+  // it must sit behind the login. See lib/connector.ts.
+  "/api/mcp",
+  "/api/connector/register",
+  "/api/connector/token",
 ];
 
 /**
@@ -49,6 +59,10 @@ export const PUBLIC_PREFIXES: readonly string[] = [
   // thumbnail. Nothing under /brand/ is company data; it is a logo and a
   // picture of a logo.
   "/brand/",
+  // OAuth discovery for the connector: two JSON documents saying where to sign
+  // in. They describe endpoints and expose no company data.
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-authorization-server",
 ];
 
 export function isPublic(pathname: string): boolean {

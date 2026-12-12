@@ -489,3 +489,28 @@ answers, so the books carry nothing that might be wrong in a way nobody sees.
   Irish EU VAT number with no Spanish VAT (reverse charge): theirs to treat.
 
 **legally_verified: false.**
+
+## 17. Reading supplier invoices with the user's own Claude (2026-12-12)
+
+`legally_verified: false`. The connector (`apps/web/lib/connector.ts`) answers
+only in the DEV environment, with invented data, until this is resolved.
+
+When a person registers invoices through the ERP connector in Claude, the image
+of each invoice and what Claude says about it are **processed on Anthropic's
+servers (US)** — the model does not run on the person's device. Supplier
+invoices carry personal data (self-employed suppliers' names and tax ids).
+Agreed with the operator (12/12): the user deletes each chat once the batch is
+registered, and Claude reminds them. Open before production:
+
+- Personal Pro plans run under Anthropic's consumer terms. Confirm the
+  «use chats to improve the model» setting is OFF on every account that will
+  use the connector, and whether the consumer terms suffice for company data or
+  a plan with Anthropic's data processing agreement is needed.
+- Deleting a chat removes it from the account at once; Anthropic's own
+  retention of deleted chats (≈30 days per its published policy, longer if
+  flagged) must be confirmed against the current terms.
+- Inform Canei (as controller) that this processor is used, and record it.
+
+The invoices themselves stay in the ERP: the legal retention period (4 years
+tax, 6 years Código de Comercio) applies to the ERP's copy, and nothing in this
+process deletes it.

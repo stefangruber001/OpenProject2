@@ -24,9 +24,16 @@ describe("what may be reached without signing in", () => {
         "/api/health",
         "/api/lang",
         "/login",
+        "/api/mcp",
+        "/api/connector/register",
+        "/api/connector/token",
       ].sort(),
     );
-    expect([...PUBLIC_PREFIXES]).toEqual(["/brand/"]);
+    expect([...PUBLIC_PREFIXES]).toEqual([
+      "/brand/",
+      "/.well-known/oauth-protected-resource",
+      "/.well-known/oauth-authorization-server",
+    ]);
   });
 
   it("lets the sign-in page change its own language", () => {
@@ -43,6 +50,8 @@ describe("what may be reached without signing in", () => {
       "/api/~/erp/language",
       "/api/auth/users",
       "/admin",
+      // The connector's approval page must stay behind the login.
+      "/connector/authorize",
     ]) {
       expect(isPublic(path)).toBe(false);
     }
