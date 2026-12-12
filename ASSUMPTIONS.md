@@ -13141,3 +13141,44 @@ es la primera.
 Pruebas: 8 del conector (flujo completo, PKCE, un solo uso, refresco, cuenta
 sin permisos, cuenta desactivada, 404 fuera de dev), web 212/212, tipos, lint y
 build en verde.
+
+## S186 · Conector de Claude, sesión 2: conexiones, clave personal y «Guardar para leer con Claude» (2026-12-12)
+
+La sesión 1 pasó las cuatro comprobaciones con el Claude Pro del operador. Ésta
+añade el control y los dos atajos que pidió el operador (y Stefan).
+
+**Decisiones:**
+
+- **Cada conexión se guarda** (`connector-grants`, mismo almacén versionado que
+  los demás documentos de ajustes): quién, tipo, cuándo se creó, último uso y si
+  se desconectó. Los tokens llevan el id de su conexión y el conector la busca en
+  cada llamada, así que **«Desconectar» corta en la siguiente petición**, también
+  el refresco. Los tokens de la sesión 1 no llevan conexión y se rechazan: hay
+  que volver a pulsar «Conectar» una vez.
+- **«Último uso»** se reescribe como mucho cada cinco minutos, para no escribir
+  el documento en cada llamada; un fallo al anotarlo nunca tumba la llamada.
+- **La clave personal (la vía de Stefan)**: se genera en Configuración, empieza
+  por `ck_`, se enseña **una sola vez** y sólo se guarda su huella SHA-256, así
+  que el documento —que va a las copias— no sirve para conectarse. Se presenta
+  en la cabecera `X-Canei-Key` (o `Authorization: Bearer ck_…`), con el «Add
+  extra header» de Claude. Caduca si la persona se desactiva o cambia su sesión
+  (se comprueba con la fecha de creación de la clave).
+- **Quién ve qué:** cada persona ve y desconecta las suyas; un administrador
+  (`user.manage`, o una cuenta de arranque de ERP_USERS) las de todos. Crear una
+  clave pide los mismos permisos que el propio conector.
+- **Cuentas de arranque (ERP_USERS):** no tienen ficha y `may` las rechazaba, así
+  que la primera cuenta de una empresa no habría podido conectar. Se tratan como
+  en el resto del servidor: de plena confianza.
+- **«Guardar para leer con Claude»** en la validación de un documento: guarda el
+  archivo como pendiente sin elegir proveedor ni confirmar nada; lo que leyó el
+  lector antiguo viaja sin confirmar, como siempre. Sólo aparece donde el
+  servidor ofrece el conector.
+- **«tieneArchivo»** comprueba de verdad que el archivo existe (una consulta por
+  página, sólo claves): los documentos de demostración de dev apuntaban a
+  archivos que nunca se subieron.
+- **Las fotos se reducen al enviarlas** (1.600 px, JPEG 82, sólo si pasan de
+  1,5 MB) con `sharp`, que se añade como dependencia de la web a la versión que
+  ya trae Next. El archivo guardado —la copia de la empresa— no se toca. Si
+  `sharp` no carga, sale el original.
+
+Web 217/217 (+4 del conector), navegador +1.

@@ -6907,6 +6907,43 @@ window.CANEI_DICT = {
     ["IRPF %", "IRPF %"],
     ["Importe IRPF", "IRPF amount"],
     ["Cuota IVA", "VAT amount"],
+    // S186 · conexiones con Claude.
+    ["Guardar para leer con Claude", "Save for Claude to read"],
+    ["Guardado: pendiente de leer con Claude", "Saved: waiting for Claude to read it"],
+    ["Conexiones con Claude", "Claude connections"],
+    ["Último uso", "Last used"],
+    ["Generar clave personal", "Generate personal key"],
+    [
+      "Se guarda como pendiente, sin validar: Claude lo leerá a través del conector",
+      "Saved as pending, unvalidated: Claude will read it through the connector",
+    ],
+    ["Claude (Permitir)", "Claude (Allow)"],
+    ["Clave personal", "Personal key"],
+    ["¿Desconectar esta conexión?", "Disconnect this connection?"],
+    [
+      "Claude dejará de poder leer el ERP con ella en ese mismo momento.",
+      "Claude will stop being able to read the ERP with it immediately.",
+    ],
+    ["No se ha podido consultar.", "Could not be checked."],
+    ["en pruebas", "in testing"],
+    [
+      "Cópiala ahora: no se volverá a mostrar. Quien la tenga puede leer el ERP como tú hasta que la desconectes.",
+      "Copy it now: it will not be shown again. Whoever has it can read the ERP as you until you disconnect it.",
+    ],
+    ["Dirección del conector", "Connector address"],
+    ["Nadie ha conectado Claude todavía.", "Nobody has connected Claude yet."],
+    ["Desconectar", "Disconnect"],
+    ["Desconectado", "Disconnected"],
+    ["Persona", "Person"],
+    ["Creada", "Created"],
+    [
+      "Claude puede leer los documentos pendientes del ERP a través de un conector. Sólo lectura por ahora. Aquí se ve quién lo ha conectado y se puede desconectar.",
+      "Claude can read the ERP's pending documents through a connector. Read-only for now. Here you can see who has connected it and disconnect it.",
+    ],
+    [
+      "En Claude: Configuración › Conectores › Añadir conector personalizado. Pon la dirección de arriba y, en «Add extra header», el nombre y la clave de abajo.",
+      "In Claude: Settings › Connectors › Add custom connector. Enter the address above and, under «Add extra header», the name and key below.",
+    ],
     // S181 · los cafés: una categoría para comidas y un motivo de verdad.
     ["Comidas y dietas", "Meals and allowances"],
     ["Tique de caja, sin factura", "Till receipt, no invoice"],

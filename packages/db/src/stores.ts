@@ -319,6 +319,22 @@ export class PrismaErpBlobStore {
       tx.erpBlob.deleteMany({ where: { tenantId: this.tenantId, key } }),
     );
   }
+
+  /**
+   * Which of these keys have bytes behind them — the keys only, never the
+   * bytes. A list of documents asks this once for the page instead of fetching
+   * every file to find out whether it exists.
+   */
+  async existing(keys: string[]): Promise<Set<string>> {
+    if (!keys.length) return new Set();
+    const rows = await withTenant(this.prisma, this.tenantId, (tx) =>
+      tx.erpBlob.findMany({
+        where: { tenantId: this.tenantId, key: { in: keys } },
+        select: { key: true },
+      }),
+    );
+    return new Set(rows.map((r: { key: string }) => r.key));
+  }
 }
 
 /**

@@ -8003,6 +8003,27 @@ async function testFirstRun(browser, base) {
       ok("PK-J: the mail password never enters the company document");
     else bad("PK-J: mail credential kept out of the state blob", JSON.stringify(mailbox));
 
+    /* S186 · «Conexiones con Claude» appears only where the server offers the
+       connector. This copy has no server, so CONNECTOR is off and the card and
+       the «Guardar para leer con Claude» button stay hidden; switched on by
+       hand, the card renders and says it only works with the server. */
+    const claudeCard = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const off = !document.querySelector("#cl_body");
+      CONNECTOR = { enabled: true };
+      go("company");
+      await sleep(700);
+      const body = document.querySelector("#cl_body");
+      const text = body ? body.textContent : "";
+      CONNECTOR = { enabled: false };
+      go("company");
+      await sleep(300);
+      return { off, on: !!body, said: /solo en el servidor|only on the server/i.test(text) };
+    });
+    if (claudeCard.off && claudeCard.on && claudeCard.said)
+      ok("S186: «Conexiones con Claude» shows only where the server offers the connector");
+    else bad("S186: Claude connections card", JSON.stringify(claudeCard));
+
     /* The point of the record: a default that used to be a literal in the
        engine now comes from here. Fifteen days, not thirty. */
     const stamped = await pg.evaluate(() => {

@@ -5628,6 +5628,10 @@
          local IndexedDB mode has no server-side identity to ask in the first
          place — everything on that single machine is already fully visible. */
       let SESSION = { email: "", role: "admin", bankRead: true, workerId: null };
+      /* Whether the server offers the Claude connector (dev only for now).
+         Asked once at boot; anything but a clear yes reads as off, so a copy
+         with no server, or a server without the connector, shows nothing. */
+      let CONNECTOR = { enabled: false };
       /**
        * A brand-new workspace, price book included.
        *
@@ -5844,6 +5848,15 @@
             if (res.ok) SESSION = await res.json();
           } catch (e) {
             /* keep the permissive default — masking only, see SESSION above */
+          }
+          try {
+            const c = await fetch((ErpStore.apiBase() || "") + "/api/~/connector", {
+              cache: "no-store",
+              credentials: "same-origin",
+            });
+            if (c.ok) CONNECTOR = { enabled: !!(await c.json()).enabled };
+          } catch (e) {
+            /* no connector, then */
           }
         }
         /* Tell the phone shell who this is, so its native tab bar is the one
@@ -21040,6 +21053,7 @@
               )
               .join("")}
            </select>
+           ${CONNECTOR.enabled ? CAP_FOR_CLAUDE_BTN : ""}
            <button class="btn primary sm" id="capSave">Confirmar y guardar</button>
           </div>
          </div>
@@ -21055,6 +21069,8 @@
           w.docType = e.target.value;
         };
         $("#capSave").onclick = captureSave;
+        const forClaude = $("#capForClaude");
+        if (forClaude) forClaude.onclick = captureSaveForClaude;
         captureDocPane();
         captureFormPane();
       }
@@ -21602,6 +21618,52 @@
         return { id: made.id, created: true, name: made.name };
       }
       /** Write the record — the only moment anything reaches the company's data. */
+      /* «GUARDAR PARA LEER CON CLAUDE». The file is stored and the document
+         waits in Documentos as pending — no supplier chosen, nothing confirmed —
+         because the person will have Claude read it through the connector, and
+         filling in fields here that Claude reads anyway is the slow, error-prone
+         half the connector exists to replace. The old reader's guesses travel
+         with the record unconfirmed, as they always have, so nothing is lost.
+         Only offered where the connector is on (`CONNECTOR`). */
+      const CAP_FOR_CLAUDE_BTN =
+        '<button class="btn sm" id="capForClaude" title="Se guarda como pendiente, sin validar: Claude lo leerá a través del conector">Guardar para leer con Claude</button>';
+      function captureSaveForClaude() {
+        const w = capWork,
+          r = w.result;
+        const key = "cap_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+        ErpStore.putBlob(key, w.file)
+          .then(() => {
+            mutate(() => {
+              erp.captureDocument(
+                {
+                  docType: w.docType,
+                  imageRef: key,
+                  sourcePath: w.file.webkitRelativePath || w.file.name || "",
+                  machineReadable: w.recognised.engine === "pdf-text",
+                  extractable: r
+                    ? {
+                        fields: r.fields.map((f) => ({
+                          key: f.key,
+                          value: f.value,
+                          verdict: f.verdict,
+                          confidence: f.confidence,
+                          raw: f.raw,
+                        })),
+                        profile: r.profile,
+                        engine: w.recognised.engine,
+                      }
+                    : null,
+                },
+                "backoffice",
+              );
+            }, "Guardado: pendiente de leer con Claude");
+          })
+          .then(
+            () => captureClose(),
+            () => toast("⚠ No se ha podido guardar el archivo — el documento no se ha registrado"),
+          );
+      }
+
       function captureSave() {
         const w = capWork,
           r = w.result;
@@ -26862,6 +26924,8 @@
           </div>
           <div class="daylist"><div class="it" style="color:var(--muted)">La contraseña se guarda cifrada en el servidor y nunca en los datos de la empresa: no viaja a los móviles, no sale en las copias de seguridad y no se puede volver a leer desde esta pantalla. Antes de guardarla se prueba conectando de verdad al buzón.</div></div></div>
 
+         ${CONNECTOR.enabled ? CLAUDE_CARD : ""}
+
          <div class="card"><div class="ch"><h3>Banco</h3><span class="tag">AR-02</span></div>
           ${grid("iban", "bic", "bankName")}</div>
 
@@ -27001,6 +27065,7 @@
                  already uses; this card is a second door to it, not a second
                  implementation. */
         wireCompanyMailbox();
+        wireClaudeConnections();
 
         const same = $("#co_same");
         const mirrored = ["street", "postalCode", "city", "province", "country"];
@@ -27217,6 +27282,95 @@
        * mailbox immediately, so the operator sees the effect rather than being
        * told about it.
        */
+      /* ============ «Conexiones con Claude» ==================================
+         Who has connected Claude to the ERP, and the way to cut it off. Two
+         routes, one list: «Permitir» from the «Conectar» button in Claude, and a
+         personal key generated here for «Add extra header» in Claude (the route
+         Stefan proposed). The key is shown ONCE — the server keeps only its fingerprint —
+         so the panel says so and offers to copy it. Only rendered where the
+         server offers the connector (`CONNECTOR`). */
+      const CLAUDE_CARD =
+        '<div class="card"><div class="ch"><h3>Conexiones con Claude</h3><span class="tag">en pruebas</span></div><div class="daylist"><div class="it" style="color:var(--muted)">Claude puede leer los documentos pendientes del ERP a través de un conector. Sólo lectura por ahora. Aquí se ve quién lo ha conectado y se puede desconectar.</div></div><div id="cl_body" style="padding:10px 16px 14px"></div></div>';
+      const CL_KIND = { oauth: "Claude (Permitir)", key: "Clave personal" };
+      const CL_REVOKE_Q = "¿Desconectar esta conexión?";
+      const CL_REVOKE_BODY = "Claude dejará de poder leer el ERP con ella en ese mismo momento.";
+      const CL_KEY_NOTE =
+        '<div class="it" style="color:var(--danger)">Cópiala ahora: no se volverá a mostrar. Quien la tenga puede leer el ERP como tú hasta que la desconectes.</div>';
+      const CL_HOWTO =
+        '<div class="it" style="color:var(--muted)">En Claude: Configuración › Conectores › Añadir conector personalizado. Pon la dirección de arriba y, en «Add extra header», el nombre y la clave de abajo.</div>';
+      function wireClaudeConnections() {
+        const host = $("#cl_body");
+        if (!host) return;
+        // No server, no connections — said, not attempted (as the mailbox card).
+        if (!(typeof ErpStore !== "undefined" && ErpStore.isRemote())) {
+          host.textContent = "solo en el servidor";
+          return;
+        }
+        const base = ErpStore.apiBase() || "";
+        const call = (body) =>
+          fetch(base + "/api/~/connector", {
+            method: body ? "POST" : "GET",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: { "content-type": "application/json" },
+            body: body ? JSON.stringify(body) : undefined,
+          }).then(async (r) => {
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j.message || "Error " + r.status);
+            return j;
+          });
+        const when = (iso) => (iso ? fmtD(iso.slice(0, 10)) : "—");
+        const paint = (info, fresh) => {
+          const rows = (info.grants || [])
+            .map(
+              (
+                g,
+              ) => `<tr><td translate="no">${esc(g.user)}</td><td>${esc(CL_KIND[g.kind] || g.kind)}${g.keyHint ? ` <span translate="no">···${esc(g.keyHint)}</span>` : ""}</td>
+              <td>${when(g.createdAt)}</td><td>${when(g.lastUsedAt)}</td>
+              <td>${g.revokedAt ? `<span class="pill r">Desconectado</span>` : `<button class="btn sm" data-clrev="${esc(g.id)}">Desconectar</button>`}</td></tr>`,
+            )
+            .join("");
+          const freshBlock = fresh
+            ? `<div class="daylist" style="margin:10px 0"><div class="it"><span>X-Canei-Key</span><span style="flex:1"></span><b translate="no" style="word-break:break-all">${esc(fresh)}</b></div>${CL_KEY_NOTE}${CL_HOWTO}</div>`
+            : "";
+          host.innerHTML = `<div class="daylist"><div class="it"><span>Dirección del conector</span><span style="flex:1"></span><b translate="no">${esc(info.url || "")}</b></div></div>
+           ${freshBlock}
+           <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Persona</th><th>Tipo</th><th>Creada</th><th>Último uso</th><th></th></tr></thead>
+           <tbody>${rows || `<tr><td colspan="5"><div class="empty">Nadie ha conectado Claude todavía.</div></td></tr>`}</tbody></table></div>
+           ${info.canCreate ? `<div style="margin-top:10px"><button class="btn sm" id="cl_key">Generar clave personal</button></div>` : ""}`;
+          host.querySelectorAll("[data-clrev]").forEach(
+            (b) =>
+              (b.onclick = async () => {
+                if (
+                  !(await askConfirm(CL_REVOKE_Q, {
+                    body: CL_REVOKE_BODY,
+                    okLabel: "Desconectar",
+                    danger: true,
+                  }))
+                )
+                  return;
+                call({ action: "revoke", id: b.dataset.clrev }).then(
+                  () => load(),
+                  (e) => toast("⚠ " + e.message),
+                );
+              }),
+          );
+          const mk = $("#cl_key");
+          if (mk)
+            mk.onclick = () =>
+              call({ action: "createKey", label: "Clave personal" }).then(
+                (j) => load(j.key),
+                (e) => toast("⚠ " + e.message),
+              );
+        };
+        const load = (fresh) =>
+          call(null).then(
+            (info) => paint(info, fresh),
+            () => (host.textContent = "No se ha podido consultar."),
+          );
+        load();
+      }
+
       function wireCompanyMailbox() {
         const state = $("#co_mailState"),
           msg = $("#co_mailMsg"),

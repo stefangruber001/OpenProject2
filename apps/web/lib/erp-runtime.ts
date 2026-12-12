@@ -178,6 +178,31 @@ export async function saveUiSettings(
 }
 
 /**
+ * The Claude connector's connections — who approved Claude, or holds a
+ * personal key, and whether it has been disconnected. Its own key in the same
+ * versioned table as the other settings documents. Last write wins, as in any
+ * settings screen; the connector re-reads it on every call, which is what makes
+ * «Desconectar» take effect at once.
+ */
+export async function loadConnectorGrants(
+  tenantId: string,
+): Promise<Record<string, unknown> | null> {
+  const store = await stateStore(tenantId, "connector-grants");
+  const { state } = await store.load<Record<string, unknown>>();
+  return state ?? null;
+}
+
+export async function saveConnectorGrants(
+  tenantId: string,
+  doc: Record<string, unknown>,
+  user: string,
+): Promise<void> {
+  const store = await stateStore(tenantId, "connector-grants");
+  const { version } = await store.load();
+  await store.save(doc, version, user);
+}
+
+/**
  * The store for binary attachments (site photographs).
  *
  * Same tenant assertion and same DATABASE_URL requirement as the documents: a

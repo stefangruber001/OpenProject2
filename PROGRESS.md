@@ -5086,3 +5086,13 @@ de enviarlas (la de prueba pesaba 5 MB), el panel «Conexiones con Claude» en
 Configuración, la opción de clave en cabecera que propuso Stefan («Add extra header»
 existe en Claude), «Guardar para leer con Claude» sin pasar por el lector antiguo, y las
 herramientas de escritura.
+
+## S186 · Conector de Claude — sesión 2 (sólo dev)
+
+- Conexiones guardadas, con último uso y «Desconectar» inmediato; panel
+  «Conexiones con Claude» en Configuración › Empresa; «Generar clave personal»
+  para el «Add extra header» de Claude (se ve una vez, sólo se guarda la huella).
+- «Guardar para leer con Claude» en la validación de documentos, sin pasar por
+  el lector antiguo. «Sin archivo» de verdad en la lista. Fotos reducidas al
+  enviarlas.
+- Sigue siendo de sólo lectura. Sesión 3: crear proveedor y registrar factura.

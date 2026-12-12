@@ -6,6 +6,7 @@
  */
 import { allowed, connectorEnabled, json, notFound } from "@/lib/connector";
 import { pkceChallenge, readToken, signToken, spendCode } from "@/lib/connector-token";
+import { activeGrant } from "@/lib/connector-grants";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +17,9 @@ function oauthError(error: string, description: string, status = 400): Response 
   return json({ error, error_description: description }, status);
 }
 
-async function pair(sub: string, tenant: string, cid: string): Promise<Response> {
-  const access = await signToken("access", { sub, t: tenant }, ACCESS_TTL);
-  const refresh = await signToken("refresh", { sub, t: tenant, cid }, REFRESH_TTL);
+async function pair(sub: string, tenant: string, cid: string, g: string): Promise<Response> {
+  const access = await signToken("access", { sub, t: tenant, g }, ACCESS_TTL);
+  const refresh = await signToken("refresh", { sub, t: tenant, cid, g }, REFRESH_TTL);
   return json({
     access_token: access,
     token_type: "Bearer",
@@ -44,10 +45,14 @@ export async function POST(req: Request) {
   const grant = f.grant_type;
 
   if (grant === "authorization_code") {
-    const code = await readToken<{ sub: string; t: string; cid: string; ru: string; cc: string }>(
-      "code",
-      f.code,
-    );
+    const code = await readToken<{
+      sub: string;
+      t: string;
+      cid: string;
+      ru: string;
+      cc: string;
+      g: string;
+    }>("code", f.code);
     if (!code) return oauthError("invalid_grant", "Code invalid or expired");
     if (f.client_id && f.client_id !== code.cid)
       return oauthError("invalid_grant", "Client mismatch");
@@ -58,16 +63,24 @@ export async function POST(req: Request) {
     if (!spendCode(f.code!, code.exp)) return oauthError("invalid_grant", "Code already used");
     if (!(await allowed(code.t, code.sub, code.iat)))
       return oauthError("invalid_grant", "Account not allowed");
-    return pair(code.sub, code.t, code.cid);
+    if (typeof code.g !== "string" || !(await activeGrant(code.t, code.g)))
+      return oauthError("invalid_grant", "Connection no longer active");
+    return pair(code.sub, code.t, code.cid, code.g);
   }
 
   if (grant === "refresh_token") {
-    const r = await readToken<{ sub: string; t: string; cid: string }>("refresh", f.refresh_token);
+    const r = await readToken<{ sub: string; t: string; cid: string; g: string }>(
+      "refresh",
+      f.refresh_token,
+    );
     if (!r) return oauthError("invalid_grant", "Refresh token invalid or expired");
     if (f.client_id && f.client_id !== r.cid) return oauthError("invalid_grant", "Client mismatch");
     if (!(await allowed(r.t, r.sub, r.iat)))
       return oauthError("invalid_grant", "Account not allowed");
-    return pair(r.sub, r.t, r.cid);
+    // A disconnected connection cannot be refreshed back to life.
+    if (typeof r.g !== "string" || !(await activeGrant(r.t, r.g)))
+      return oauthError("invalid_grant", "Connection no longer active");
+    return pair(r.sub, r.t, r.cid, r.g);
   }
 
   return oauthError("unsupported_grant_type", "Use authorization_code or refresh_token");

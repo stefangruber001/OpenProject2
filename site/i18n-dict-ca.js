@@ -5400,6 +5400,33 @@ window.CANEI_DICT.ca = {
   "IRPF %": "IRPF %",
   "Importe IRPF": "Import IRPF",
   "Cuota IVA": "Quota IVA",
+  // S186 · conexiones con Claude.
+  "Guardar para leer con Claude": "Desar perquè ho llegeixi Claude",
+  "Guardado: pendiente de leer con Claude": "Desat: pendent que ho llegeixi Claude",
+  "Conexiones con Claude": "Connexions amb Claude",
+  "Último uso": "Últim ús",
+  "Generar clave personal": "Generar clau personal",
+  "Se guarda como pendiente, sin validar: Claude lo leerá a través del conector":
+    "Es desa com a pendent, sense validar: Claude el llegirà a través del connector",
+  "Claude (Permitir)": "Claude (Permetre)",
+  "Clave personal": "Clau personal",
+  "¿Desconectar esta conexión?": "Desconnectar aquesta connexió?",
+  "Claude dejará de poder leer el ERP con ella en ese mismo momento.":
+    "Claude deixarà de poder llegir l'ERP amb ella en aquell mateix moment.",
+  "No se ha podido consultar.": "No s'ha pogut consultar.",
+  "en pruebas": "en proves",
+  "Cópiala ahora: no se volverá a mostrar. Quien la tenga puede leer el ERP como tú hasta que la desconectes.":
+    "Copia-la ara: no es tornarà a mostrar. Qui la tingui pot llegir l'ERP com tu fins que la desconnectis.",
+  "Dirección del conector": "Adreça del connector",
+  "Nadie ha conectado Claude todavía.": "Ningú no ha connectat Claude encara.",
+  Desconectar: "Desconnectar",
+  Desconectado: "Desconnectat",
+  Persona: "Persona",
+  Creada: "Creada",
+  "Claude puede leer los documentos pendientes del ERP a través de un conector. Sólo lectura por ahora. Aquí se ve quién lo ha conectado y se puede desconectar.":
+    "Claude pot llegir els documents pendents de l'ERP a través d'un connector. Només lectura de moment. Aquí es veu qui l'ha connectat i es pot desconnectar.",
+  "En Claude: Configuración › Conectores › Añadir conector personalizado. Pon la dirección de arriba y, en «Add extra header», el nombre y la clave de abajo.":
+    "A Claude: Configuració › Connectors › Afegir connector personalitzat. Posa l'adreça de dalt i, a «Add extra header», el nom i la clau de sota.",
   // S181 · los cafés: una categoría para comidas y un motivo de verdad.
   "Comidas y dietas": "Àpats i dietes",
   "Tique de caja, sin factura": "Tiquet de caixa, sense factura",

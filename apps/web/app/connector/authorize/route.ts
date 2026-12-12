@@ -133,7 +133,7 @@ export async function GET(req: Request) {
   return page(
     "Conectar Claude con el ERP",
     `<p><b>${esc(ask.clientName)}</b> quiere acceder al ERP como <b>${esc(me.email)}</b>.</p>
-     <p>Podrá ver los documentos pendientes de registrar. <small>(Prueba de viabilidad en desarrollo: sólo lectura.)</small></p>
+     <p>Podrá ver los documentos pendientes de registrar. <small>(En pruebas: sólo lectura. Puedes desconectarlo cuando quieras en Configuración › Empresa.)</small></p>
      <form method="post">${hidden}<button class="yes" name="decision" value="allow">Permitir</button><button class="no" name="decision" value="deny">Cancelar</button></form>`,
   );
 }
@@ -147,9 +147,20 @@ export async function POST(req: Request) {
   const me = await who(req);
   if (!me || !(await allowed(me.tenant, me.email, me.iat)))
     return back(ask, { error: "access_denied" });
+  // The connection exists from the moment the person says yes; the panel in
+  // Configuración lists it and «Desconectar» ends it.
+  const { createOauthGrant } = await import("@/lib/connector-grants");
+  const grant = await createOauthGrant(me.tenant, me.email, ask.clientName);
   const code = await signToken(
     "code",
-    { sub: me.email, t: me.tenant, cid: ask.clientId, ru: ask.redirectUri, cc: ask.challenge },
+    {
+      sub: me.email,
+      t: me.tenant,
+      cid: ask.clientId,
+      ru: ask.redirectUri,
+      cc: ask.challenge,
+      g: grant.id,
+    },
     CODE_TTL,
   );
   return back(ask, { code });

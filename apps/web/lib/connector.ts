@@ -87,20 +87,67 @@ export async function allowed(tenant: string, email: string, iat: number): Promi
      else a shared session is refused: it has no account behind it, and the
      connector acts as a person. */
   if (isSharedLabel(email)) return isDevEnvironment() && sharedAccessEnabled();
-  const { sessionStillValid, may } = await import("./user-admin");
+  const { sessionStillValid, may, findUser } = await import("./user-admin");
   const live = await sessionStillValid(tenant, email, iat).catch(() => false);
   if (!live) return false;
+  /* The ERP_USERS bootstrap accounts have no user record and are fully
+     trusted everywhere else (see the session route); `may` alone would refuse
+     them, and the company's own first account could never connect. */
+  const record = await findUser(tenant, email).catch(() => null);
+  if (!record) {
+    const { accounts } = await import("./auth");
+    return accounts().some((a) => a.email.toLowerCase() === email.toLowerCase());
+  }
   return may(tenant, email, CONNECTOR_PERMISSION).catch(() => false);
 }
 
-/** The person behind a Bearer token, or null. */
+/** May this person see and disconnect everyone's connections, not only theirs? */
+export async function connectorAdmin(tenant: string, email: string): Promise<boolean> {
+  if (isSharedLabel(email)) return isDevEnvironment();
+  const { findUser, may } = await import("./user-admin");
+  const record = await findUser(tenant, email).catch(() => null);
+  if (!record) {
+    const { accounts } = await import("./auth");
+    return accounts().some((a) => a.email.toLowerCase() === email.toLowerCase());
+  }
+  return may(tenant, email, "user.manage").catch(() => false);
+}
+
+/** The personal key, from either header Claude lets a person set. */
+function presentedKey(req: Request): string | null {
+  const direct = (req.headers.get("x-canei-key") || "").trim();
+  if (direct) return direct;
+  const m = /^Bearer\s+(ck_\S+)$/i.exec((req.headers.get("authorization") || "").trim());
+  return m ? m[1]! : null;
+}
+
+/**
+ * The person behind this request, or null — by personal key or by OAuth token.
+ * Either way the CONNECTION must still be live (not disconnected) and the
+ * person must still be allowed; a token from before connections were stored
+ * (session 1) carries no grant and is refused, so it reconnects once.
+ */
 export async function bearerUser(req: Request): Promise<ConnectorUser | null> {
+  const { activeGrant, grantForKey, touchGrant } = await import("./connector-grants");
+  const key = presentedKey(req);
+  if (key) {
+    const tenant = connectorTenant();
+    const g = await grantForKey(tenant, key);
+    if (!g) return null;
+    const iat = Math.floor(Date.parse(g.createdAt) / 1000);
+    if (!(await allowed(tenant, g.user, iat))) return null;
+    await touchGrant(tenant, g.id);
+    return { email: g.user, tenant };
+  }
   const h = req.headers.get("authorization") || "";
   const m = /^Bearer\s+(.+)$/i.exec(h.trim());
   if (!m) return null;
-  const p = await readToken<{ sub: string; t: string }>("access", m[1]);
-  if (!p || typeof p.sub !== "string" || typeof p.t !== "string") return null;
+  const p = await readToken<{ sub: string; t: string; g?: string }>("access", m[1]);
+  if (!p || typeof p.sub !== "string" || typeof p.t !== "string" || typeof p.g !== "string")
+    return null;
+  if (!(await activeGrant(p.t, p.g))) return null;
   if (!(await allowed(p.t, p.sub, p.iat))) return null;
+  await touchGrant(p.t, p.g);
   return { email: p.sub, tenant: p.t };
 }
 
@@ -173,6 +220,30 @@ function toBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
 }
 
+/**
+ * A phone photograph, made the size Claude reads at.
+ *
+ * The test photo was 5 MB at 3024×4032; Claude looks at images around 1,600
+ * pixels on the long side anyway, so the rest is upload time and a size limit
+ * waiting to be hit. Only what is SENT is shrunk — the stored file, which is
+ * the company's copy of the document, is never touched. `sharp` comes with
+ * Next; if it cannot load on some machine, the original goes out as before.
+ */
+async function shrinkImage(bytes: Uint8Array): Promise<Uint8Array | null> {
+  if (bytes.byteLength < 1_500_000) return null;
+  try {
+    const sharp = (await import("sharp")).default;
+    const out = await sharp(Buffer.from(bytes))
+      .rotate()
+      .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 82 })
+      .toBuffer();
+    return new Uint8Array(out);
+  } catch {
+    return null;
+  }
+}
+
 /** Run one tool for `user`. Errors come back as tool errors, in Spanish. */
 export async function callTool(
   user: ConnectorUser,
@@ -190,17 +261,25 @@ export async function callTool(
 
   if (name === "listar_documentos_pendientes") {
     const n = Math.min(50, Math.max(1, Number(args.limite) || 25));
-    const rows = pending
-      .slice(-n)
-      .reverse()
-      .map((c) => ({
-        id: c.id,
-        capturado: c.capturedAt || "",
-        tipo: c.docType || "",
-        emisor: partyName(c.supplierId) || c.confirmed?.issuerName || "",
-        numero: c.confirmed?.docNumber || c.reference || "",
-        tieneArchivo: Boolean(c.imageRef),
-      }));
+    const page = pending.slice(-n).reverse();
+    /* WHETHER THE FILE IS REALLY THERE, asked once for the page and by key
+       only. A record can point at a file that never arrived — dev's demo
+       documents do — and «tieneArchivo: true» on those sent Claude to open
+       three documents that had nothing to open. */
+    const refs = page.map((c) => c.imageRef).filter((k): k is string => Boolean(k));
+    const store = await blobStore(user.tenant);
+    const present: Set<string> =
+      typeof (store as { existing?: unknown }).existing === "function"
+        ? await (store as unknown as { existing(k: string[]): Promise<Set<string>> }).existing(refs)
+        : new Set(refs);
+    const rows = page.map((c) => ({
+      id: c.id,
+      capturado: c.capturedAt || "",
+      tipo: c.docType || "",
+      emisor: partyName(c.supplierId) || c.confirmed?.issuerName || "",
+      numero: c.confirmed?.docNumber || c.reference || "",
+      tieneArchivo: Boolean(c.imageRef && present.has(c.imageRef)),
+    }));
     return {
       content: [
         text(
@@ -234,7 +313,10 @@ export async function callTool(
       `Documento ${c.id} · ${c.docType || ""} · capturado ${c.capturedAt || ""} · ${mime} · ${blob.size} bytes`,
     );
     if (mime.startsWith("image/")) {
-      return { content: [head, { type: "image", data: toBase64(blob.bytes), mimeType: mime }] };
+      const small = await shrinkImage(blob.bytes);
+      return small
+        ? { content: [head, { type: "image", data: toBase64(small), mimeType: "image/jpeg" }] }
+        : { content: [head, { type: "image", data: toBase64(blob.bytes), mimeType: mime }] };
     }
     if (mime === "application/pdf") {
       return {
