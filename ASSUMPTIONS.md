@@ -13419,3 +13419,29 @@ pantalla, sin IRPF y con un bloqueo de «pagada» que sí funcionaba. **Decision
 - **Rollback:** la auditoría guarda las cifras de antes y después; corregir otra
   vez con las de antes lo deshace. En producción, además, copia de seguridad
   (Ops › backup-now) antes de tocar nada.
+
+## S197 · Dos tipos de IVA en una factura de proveedor (BigMat ZCO25941514, 2026-12-14)
+
+El tique ZCO25941514 de BigMat lleva material al 10 % y al 21 % (61,41 de base,
+68,31 de total); la plantilla sólo admitía un IVA % por fila y la factura no se
+podía registrar por ninguna vía. **Decisiones:**
+
+- **Plantilla:** dos columnas opcionales, «Base 2» e «IVA % 2». Con ellas,
+  «Base imponible» e «IVA %» son las del PRIMER tipo; el total y la retención
+  son de la factura entera. Los dos tipos se escriben (ninguno se deduce),
+  tienen que ser distintos y legales, y el total tiene que salir de las dos
+  líneas. Vacías, una plantilla antigua sigue funcionando.
+- **El ERP guarda las líneas** (`vatLines`: base, tipo y cuota de cada una), con
+  la cuota del papel al céntimo; `vatBp` queda con el tipo de la línea mayor
+  para quien lee un solo tipo. El resumen de IVA del trimestre cuenta cada
+  línea en su tipo; el registro dice «Varios» y la exportación añade
+  «Desglose IVA». El paquete de la gestoría lleva las líneas.
+- **«Corregir» no toca base ni IVA** de una factura con dos tipos (se anula y se
+  vuelve a registrar); el resto sí.
+- **Sólo formato de datos, no regla fiscal:** cómo se declara (C6) lo decide la
+  gestoría (LEGAL_REVIEW §16). El formulario manual y el conector siguen con
+  un solo tipo por ahora; una factura mixta entra por la plantilla.
+- **4 % en facturas de proveedor también en el importador** (coherente con S192);
+  la prueba de «tipo que no existe» usa ahora 7 %.
+- **Los dos importes del ejemplo (54,51 y 6,90) son del chat de datos y están
+  pendientes de confirmar con el PDF** antes de registrarla.

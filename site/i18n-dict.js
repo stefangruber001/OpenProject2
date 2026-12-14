@@ -6907,6 +6907,12 @@ window.CANEI_DICT = {
     ["IRPF %", "IRPF %"],
     ["Importe IRPF", "IRPF amount"],
     ["Cuota IVA", "VAT amount"],
+    // 14/12 · una factura de proveedor con dos tipos de IVA.
+    ["Desglose IVA", "VAT breakdown"],
+    [
+      "Factura con varios tipos de IVA: la base y el IVA no se corrigen aquí. Anule el registro y vuelva a registrarla si están mal.",
+      "Invoice with several VAT rates: the base and the VAT are not corrected here. Cancel the registration and register it again if they are wrong.",
+    ],
     // 14/12 · corregir una factura de proveedor en su sitio.
     ["NIF en la factura", "Tax ID on the invoice"],
     ["IVA %", "VAT %"],

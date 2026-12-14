@@ -72,6 +72,12 @@
     { key: "kind", lab: "Tipo" },
     { key: "base", lab: "Base imponible" },
     { key: "vatRate", lab: "IVA %" },
+    /* UN SEGUNDO TIPO DE IVA, opcional (BigMat ZCO25941514, 14/12: material
+       al 10 % y al 21 % en un mismo tique). «Base imponible» e «IVA %» son
+       entonces los del PRIMER tipo, y estas dos los del segundo; el total y
+       la retención son los de la factura entera. Vacías, nada cambia. */
+    { key: "base2", lab: "Base 2" },
+    { key: "vatRate2", lab: "IVA % 2" },
     /* LA RETENCIÓN, opcional. Vacías, manda la ficha del proveedor —que es
        como la plantilla de siempre sigue funcionando: su fila del alquiler
        cuadra con el 19 % de la ficha—. Con valor, mandan para ESTA factura. */
@@ -90,7 +96,17 @@
   /* Los campos que NO se pasan por `text()`: llegan como números de la hoja
      y convertirlos en cadena antes de tiempo es como un flotante de quince
      decimales acabó leído como euros en el importador del banco. */
-  var RAW = { base: 1, total: 1, vatRate: 1, irpfRate: 1, irpfAmount: 1, date: 1, dueDate: 1 };
+  var RAW = {
+    base: 1,
+    base2: 1,
+    total: 1,
+    vatRate: 1,
+    vatRate2: 1,
+    irpfRate: 1,
+    irpfAmount: 1,
+    date: 1,
+    dueDate: 1,
+  };
 
   /* ---------- texto ---------- */
 
@@ -272,6 +288,9 @@
     });
     var ourTaxId = squash(((erp.state && erp.state.config) || {}).taxId);
     var rates = ((ErpEngine.LISTS && ErpEngine.LISTS.vatRates) || [2100, 1000, 500, 0]).slice();
+    /* 4 % no está entre los tipos de nuestros documentos, pero llega en las
+       de un proveedor (S192). Al final: el general sigue siendo el primero. */
+    if (rates.indexOf(400) === -1) rates.push(400);
 
     /* Las reglas de serie, por proveedor, de la más larga a la más corta: un
        prefijo más específico manda sobre uno que lo contiene. */
@@ -406,6 +425,26 @@
          ninguno, da el tipo entero que implica. Y un importe se comprueba
          siempre contra su tipo, al céntimo: si cuadra, se guarda el del papel. */
       var baseAbs = Math.abs(baseC);
+      /* ── EL SEGUNDO TIPO, si lo hay: las dos columnas van juntas, el tipo
+         es uno de los legales y distinto del primero. La retención y el
+         total son de la factura entera, así que la base que cuenta desde
+         aquí es la suma de las dos. ── */
+      var line2 = null;
+      var base1Abs = baseAbs;
+      if (text(r.base2) !== "" || text(r.vatRate2) !== "") {
+        if (text(r.base2) === "" || text(r.vatRate2) === "")
+          return err(
+            "«" + label + "»: «Base 2» e «IVA % 2» van juntas — rellena las dos o ninguna",
+          );
+        var base2C = ErpImport.toCents(r.base2);
+        if (base2C == null)
+          return err("«" + label + "»: «Base 2» «" + text(r.base2) + "» no es un importe");
+        var rate2 = toVatBp(r.vatRate2);
+        if (rate2 === null || isNaN(rate2) || rates.indexOf(rate2) === -1)
+          return err("«" + label + "»: «IVA % 2» «" + text(r.vatRate2) + "» no es un tipo legal");
+        line2 = { baseAbs: Math.abs(base2C), vatBp: rate2 };
+        baseAbs = base1Abs + line2.baseAbs;
+      }
       var fileBp = sup.irpfApplies ? sup.irpfRateBp || 0 : 0;
       var irpfBp = fileBp;
       var sheetIrpfBp = toVatBp(r.irpfRate);
@@ -478,7 +517,40 @@
          cabecera es seguro; deducir uno reducido de la aritmética es como se
          inventa un tipo. Un tipo reducido se escribe, o la fila no entra. */
       var general = rates[0];
-      if (vatBp === null) {
+      if (line2) {
+        /* Dos tipos: los dos se escriben (ninguno se deduce) y no pueden ser
+           el mismo; el total, si viene, tiene que salir de los dos. */
+        if (vatBp === null)
+          return err(
+            "«" + label + "»: con dos tipos de IVA, escribe también el primero en «IVA %»",
+          );
+        if (vatBp === line2.vatBp)
+          return err(
+            "«" + label + "»: «IVA %» e «IVA % 2» son el mismo tipo — suma las bases en una",
+          );
+        var both =
+          baseAbs +
+          ErpEngine.pctOf(base1Abs, vatBp) +
+          ErpEngine.pctOf(line2.baseAbs, line2.vatBp) -
+          irpfAbs;
+        if (totalAbs != null && Math.abs(both - totalAbs) > 1)
+          return err(
+            "«" +
+              label +
+              "»: " +
+              eur(base1Abs) +
+              " al " +
+              vatBp / 100 +
+              " % y " +
+              eur(line2.baseAbs) +
+              " al " +
+              line2.vatBp / 100 +
+              " % dan " +
+              eur(both) +
+              ", y la hoja dice " +
+              eur(totalAbs),
+          );
+      } else if (vatBp === null) {
         if (totalAbs == null) return err("«" + label + "»: falta el IVA % o el total");
         if (Math.abs(totalFor(general) - totalAbs) <= 1) vatBp = general;
         else {
@@ -557,7 +629,7 @@
               b.supplierId === sup.id &&
               b.date === date &&
               typed.test(String(b.number || "")) &&
-              Math.abs(b.baseCents - sign * Math.abs(baseC)) <= 1
+              Math.abs(b.baseCents - sign * baseAbs) <= 1
             );
           })[0];
       /* EL TOTAL DEL DOCUMENTO MANDA AL CÉNTIMO.
@@ -571,7 +643,22 @@
          cuadró con el tipo (±1 céntimo, comprobado arriba), el IVA es el que
          ese total implica; sin total, el calculado. */
       var vatAbs =
-        totalAbs != null ? totalAbs - baseAbs + irpfAbs : ErpEngine.pctOf(baseAbs, vatBp);
+        totalAbs != null
+          ? totalAbs - baseAbs + irpfAbs
+          : line2
+            ? ErpEngine.pctOf(base1Abs, vatBp) + ErpEngine.pctOf(line2.baseAbs, line2.vatBp)
+            : ErpEngine.pctOf(baseAbs, vatBp);
+      /* Con dos tipos, el impuesto se reparte por línea: el segundo, el de su
+         tipo; el primero, el resto — así la suma es la del papel al céntimo. */
+      var vatLines = null;
+      if (line2) {
+        var vat2 = ErpEngine.pctOf(line2.baseAbs, line2.vatBp);
+        vatLines = [
+          { baseAbs: base1Abs, vatBp: vatBp, vatAbs: vatAbs - vat2 },
+          { baseAbs: line2.baseAbs, vatBp: line2.vatBp, vatAbs: vat2 },
+        ];
+        flags.push("dos tipos de IVA: " + vatBp / 100 + " % y " + line2.vatBp / 100 + " %");
+      }
       if (prior) {
         var differs =
           Math.abs(prior.baseCents - sign * baseAbs) > 1 ? "con otra base en el libro" : "";
@@ -617,6 +704,11 @@
         baseCents: sign * baseAbs,
         vatBp: vatBp,
         vatCents: sign * vatAbs,
+        vatLines: vatLines
+          ? vatLines.map(function (l) {
+              return { baseCents: sign * l.baseAbs, vatBp: l.vatBp, vatCents: sign * l.vatAbs };
+            })
+          : null,
         irpfBp: irpfBp,
         irpfCents: sign * irpfAbs,
         totalCents: sign * (baseAbs + vatAbs - irpfAbs),
@@ -669,6 +761,8 @@
               "21",
               "",
               "",
+              "",
+              "",
               "53,88",
               "",
             ],
@@ -683,6 +777,8 @@
               "21",
               "",
               "",
+              "",
+              "",
               "88,09",
               "",
             ],
@@ -695,6 +791,8 @@
               "Factura",
               "750,00",
               "21",
+              "",
+              "",
               "19",
               "142,50",
               "765,00",
@@ -747,6 +845,7 @@
             baseCents: c.baseCents,
             vatBp: c.vatBp,
             vatCents: c.vatCents,
+            vatLines: c.vatLines || undefined,
             /* Stated, not left to the profile: the plan may have taken it
                from the sheet, and what was shown is what gets registered. */
             irpfBp: c.irpfBp,

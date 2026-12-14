@@ -21111,6 +21111,13 @@
               `<option value="${k}"${k === (b.irpfKind || erp.withholdingKindOf(b) || "") ? " selected" : ""}>${esc(l)}</option>`,
           )
           .join("");
+        /* An invoice with two tax rates keeps its lines: base and tax are
+           read-only here (registering it again corrects them). */
+        const mixed = !!(b.vatLines && b.vatLines.length > 1);
+        const lockMoney = mixed ? " disabled" : "";
+        const mixedRow = mixed
+          ? `<div class="field full" style="color:var(--muted);font-size:12.5px"><span>Factura con varios tipos de IVA: la base y el IVA no se corrigen aquí. Anule el registro y vuelva a registrarla si están mal.</span></div>`
+          : "";
         const stampDiffers =
           (sup.taxId && sup.taxId !== b.supplierTaxId) || (sup.name && sup.name !== b.supplierName);
         const stampRow = stampDiffers
@@ -21129,9 +21136,10 @@
           <div class="field"><label>Ref. del proveedor</label><input id="bc_ref" value="${esc(b.supplierDocRef || "")}"></div>
           <div class="field"><label>Fecha</label><input id="bc_date" type="date" value="${esc(b.date || "")}"></div>
           <div class="field"><label>Vencimiento</label><input id="bc_due" type="date" value="${esc(b.dueDate || "")}"></div>
-          <div class="field"><label>Base imponible (€)</label><input id="bc_base" type="number" step="0.01" value="${e2(b.baseCents)}"></div>
-          <div class="field"><label>IVA %</label><select id="bc_rate">${rateOpts}</select></div>
-          <div class="field"><label>IVA (€)</label><input id="bc_vat" type="number" step="0.01" value="${e2(b.vatCents)}"></div>
+          <div class="field"><label>Base imponible (€)</label><input id="bc_base" type="number" step="0.01" value="${e2(b.baseCents)}"${lockMoney}></div>
+          <div class="field"><label>IVA %</label><select id="bc_rate"${lockMoney}>${rateOpts}</select></div>
+          <div class="field"><label>IVA (€)</label><input id="bc_vat" type="number" step="0.01" value="${e2(b.vatCents)}"${lockMoney}></div>
+          ${mixedRow}
           <div class="field"><label>Retención IRPF (%)</label><input id="bc_irpf" type="number" step="0.5" min="0" max="47" value="${(b.irpfBp || 0) / 100}"></div>
           <div class="field"><label>Retención (€)</label><input id="bc_irpfC" type="number" step="0.01" readonly value="${e2(b.irpfCents)}"></div>
           <div class="field"><label>Tipo de retención</label><select id="bc_kind">${kindOpts}</select></div>
@@ -26250,6 +26258,7 @@
           const LEGAL_BP = [...new Set([...(ErpEngine.LISTS.vatRates || []), 400])];
           const vatPctOf = (b) => {
             if (!b.baseCents) return "";
+            if (b.vatLines && b.vatLines.length > 1) return "Varios";
             const byRate = (r) => Math.round((b.baseCents * r) / 10000);
             if (Math.abs(byRate(b.vatBp || 0) - b.vatCents) <= 1)
               return String((b.vatBp || 0) / 100);
@@ -26308,6 +26317,20 @@
               { label: "Fecha", exportOnly: true, get: (r) => fmtD(billOf(r).date) },
               { label: "Base imponible", exportOnly: true, get: (r) => eur(billOf(r).baseCents) },
               { label: "IVA %", exportOnly: true, get: (r) => vatPctOf(billOf(r)) },
+              /* A document with two tax rates, line by line — base at rate =
+                 tax — so the accountant sees what «Varios» is made of. */
+              {
+                label: "Desglose IVA",
+                exportOnly: true,
+                get: (r) => {
+                  const b = billOf(r);
+                  return b.vatLines && b.vatLines.length > 1
+                    ? b.vatLines
+                        .map((l) => `${eur(l.baseCents)} × ${l.vatBp / 100} % = ${eur(l.vatCents)}`)
+                        .join(" + ")
+                    : "";
+                },
+              },
               { label: "Cuota IVA", exportOnly: true, get: (r) => eur(billOf(r).vatCents) },
               {
                 label: "IRPF %",

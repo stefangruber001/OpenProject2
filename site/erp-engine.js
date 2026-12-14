@@ -9421,8 +9421,43 @@
             (rKey && squashRef(x.supplierDocRef) === rKey)),
       );
       const baseCents = cents(b.baseCents);
-      const vatCents =
-        b.vatCents != null ? cents(b.vatCents) : pctOf(baseCents, b.vatBp != null ? b.vatBp : 2100);
+      /* MORE THAN ONE TAX RATE ON ONE INVOICE (BigMat ZCO25941514, 14/12).
+         The lines are the paper's: each a base at a legal rate with the tax
+         it printed, within a cent of its rate. Their bases are the bill's
+         base and their tax is the bill's tax; `vatBp` keeps the rate of the
+         largest line so every reader of a single rate still has one. How the
+         two rates are declared is the accountant's call (C6, LEGAL_REVIEW
+         §16) — this only keeps what the document says. */
+      let vatLines = null;
+      if (Array.isArray(b.vatLines) && b.vatLines.length > 1) {
+        const legal = [...new Set([...LISTS.vatRates, 400])];
+        vatLines = b.vatLines.map((l) => {
+          const lb = cents(l.baseCents);
+          const bp = Math.round(l.vatBp);
+          if (!legal.includes(bp)) throw new Error("Not a legal tax rate: " + bp / 100 + " %");
+          const lv = l.vatCents != null ? cents(l.vatCents) : pctOf(lb, bp);
+          if (Math.abs(lv - pctOf(lb, bp)) > 1)
+            throw new Error(
+              "Tax line does not match its rate: " +
+                bp / 100 +
+                "% of " +
+                lb +
+                "c is not " +
+                lv +
+                "c",
+            );
+          return { baseCents: lb, vatBp: bp, vatCents: lv };
+        });
+        if (new Set(vatLines.map((l) => l.vatBp)).size !== vatLines.length)
+          throw new Error("Each tax line must carry a different rate");
+        if (Math.abs(sum(vatLines, (l) => l.baseCents) - baseCents) > 0)
+          throw new Error("Tax lines must add up to the taxable base");
+      }
+      const vatCents = vatLines
+        ? sum(vatLines, (l) => l.vatCents)
+        : b.vatCents != null
+          ? cents(b.vatCents)
+          : pctOf(baseCents, b.vatBp != null ? b.vatBp : 2100);
       const irpfBp = b.irpfBp != null ? b.irpfBp : supplier.irpfApplies ? supplier.irpfRateBp : 0; // AP-07 from profile
       /* THE AMOUNT ON THE PAPER, WHEN SOMEBODY TYPED IT. The rate is what the
          record keeps; the amount is what the document prints. They must agree
@@ -9484,8 +9519,14 @@
           date: b.date || this.state.today,
           dueDate: b.dueDate || addDays(b.date || this.state.today, supplierTermsOf(supplier)), // AP-05
           baseCents,
-          vatBp: b.vatBp != null ? b.vatBp : 2100,
+          vatBp: vatLines
+            ? vatLines.slice().sort((x, y) => Math.abs(y.baseCents) - Math.abs(x.baseCents))[0]
+                .vatBp
+            : b.vatBp != null
+              ? b.vatBp
+              : 2100,
           vatCents,
+          vatLines,
           irpfBp,
           irpfCents,
           irpfKind: irpfCents ? kindSaid : "",
@@ -12987,15 +13028,22 @@
         r.outputVatCents += sign * i.vatCents;
       }
       for (const b of this.state.bills.filter((x) => inQ(x.date))) {
-        const r = (byRate[b.vatBp] = byRate[b.vatBp] || {
-          outputBaseCents: 0,
-          outputVatCents: 0,
-          inputBaseCents: 0,
-          inputVatCents: 0,
-        });
         const sign = b.creditNoteFor ? -1 : 1;
-        r.inputBaseCents += sign * b.baseCents;
-        r.inputVatCents += sign * b.vatCents;
+        // An invoice with several rates counts each line under its own.
+        const lines =
+          b.vatLines && b.vatLines.length > 1
+            ? b.vatLines
+            : [{ vatBp: b.vatBp, baseCents: b.baseCents, vatCents: b.vatCents }];
+        for (const l of lines) {
+          const r = (byRate[l.vatBp] = byRate[l.vatBp] || {
+            outputBaseCents: 0,
+            outputVatCents: 0,
+            inputBaseCents: 0,
+            inputVatCents: 0,
+          });
+          r.inputBaseCents += sign * l.baseCents;
+          r.inputVatCents += sign * l.vatCents;
+        }
       }
       const outputVat = sum(Object.values(byRate), (r) => r.outputVatCents),
         inputVat = sum(Object.values(byRate), (r) => r.inputVatCents);
@@ -13434,6 +13482,14 @@
           baseCents: sg * b.baseCents,
           vatBp: b.vatBp,
           vatCents: sg * b.vatCents,
+          vatLines:
+            b.vatLines && b.vatLines.length > 1
+              ? b.vatLines.map((l) => ({
+                  baseCents: sg * l.baseCents,
+                  vatBp: l.vatBp,
+                  vatCents: sg * l.vatCents,
+                }))
+              : null,
           totalCents: sg * b.totalCents,
           irpfBp: b.irpfBp,
           irpfCents: sg * b.irpfCents,
@@ -15753,6 +15809,18 @@
         irpfCents: b.irpfCents,
         totalCents: b.totalCents,
       };
+      /* An invoice with several tax rates keeps its lines: the base and the
+         tax cannot be corrected here (register it again), the rest can. */
+      if (
+        b.vatLines &&
+        b.vatLines.length > 1 &&
+        ((pt.baseCents != null && cents(pt.baseCents) !== b.baseCents) ||
+          (pt.vatBp != null && Math.round(pt.vatBp) !== b.vatBp) ||
+          (pt.vatCents != null && cents(pt.vatCents) !== b.vatCents))
+      )
+        throw new Error(
+          "Bill has several tax rates — its base and tax are corrected by registering it again",
+        );
       const base = pt.baseCents != null ? cents(pt.baseCents) : b.baseCents;
       const vatBp = pt.vatBp != null ? Math.round(pt.vatBp) : b.vatBp;
       const legal = [...new Set([...LISTS.vatRates, 400])];

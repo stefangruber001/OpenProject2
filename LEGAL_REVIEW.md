@@ -488,6 +488,16 @@ answers, so the books carry nothing that might be wrong in a way nobody sees.
   profesional activity, but theirs to confirm. Anthropic, PBC invoices from an
   Irish EU VAT number with no Spanish VAT (reverse charge): theirs to treat.
 
+- **Update 14/12 (S197).** The product now stores **several rates per invoice**
+  (one line per rate, each with its base and printed tax), counts each line
+  under its own rate in the quarter's VAT summary, and exports the breakdown.
+  So the second half of the first question is answered on the product side:
+  neither invoice has to be split into two entries. BigMat `ZCO25941514`
+  (61,41 € base, 68,31 €: roughly 54,51 € at 10 % and 6,90 € at 21 %) is the
+  second case found. What remains for the gestoría is unchanged: whether the
+  10 % lines are correctly charged, and anything about how they are declared.
+  Both invoices stay out of the books until the PDF figures are confirmed.
+
 **legally_verified: false.**
 
 ## 17. Reading supplier invoices with the user's own Claude (2026-12-12)

@@ -5400,6 +5400,10 @@ window.CANEI_DICT.ca = {
   "IRPF %": "IRPF %",
   "Importe IRPF": "Import IRPF",
   "Cuota IVA": "Quota IVA",
+  // 14/12 · una factura de proveedor con dos tipos de IVA.
+  "Desglose IVA": "Desglossament IVA",
+  "Factura con varios tipos de IVA: la base y el IVA no se corrigen aquí. Anule el registro y vuelva a registrarla si están mal.":
+    "Factura amb diversos tipus d'IVA: la base i l'IVA no es corregeixen aquí. Anul·leu el registre i torneu-la a registrar si són incorrectes.",
   // 14/12 · corregir una factura de proveedor en su sitio.
   "NIF en la factura": "NIF a la factura",
   "IVA %": "IVA %",

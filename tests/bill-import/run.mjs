@@ -277,7 +277,8 @@ const errOf = (p, r) => (p.errors.find((e) => e.row === r.row) || {}).msg || "";
     discount: row({ number: "ZCO25941514", base: "61,41", total: "68,31" }),
     statedReduced: row({ number: "F-10", base: "54,55", vatRate: "10", total: "60,01" }),
     statedMismatch: row({ number: "F-MAL", base: "61,41", vatRate: "21", total: "68,31" }),
-    notOurs: row({ number: "F-4", base: "100", vatRate: "4", total: "104" }),
+    // 4 % is legal on a supplier's invoice since S192; 7 % is no rate at all.
+    notOurs: row({ number: "F-4", base: "100", vatRate: "7", total: "107" }),
     fraction: row({ number: "F-FR", base: "44,53", vatRate: 0.21, total: 53.88 }),
     rent: row({
       supplierTaxId: ALQ,
@@ -380,6 +381,97 @@ const errOf = (p, r) => (p.errors.find((e) => e.row === r.row) || {}).msg || "";
     done.failed.length === 0 && stored && stored.totalCents === 2342,
     "el motor lo guarda con 23,42 €: el cargo del banco concilia al céntimo",
     JSON.stringify({ failed: done.failed, total: stored && stored.totalCents }),
+  );
+}
+
+/* ---------- 4b · DOS TIPOS DE IVA en una factura (BigMat ZCO25941514, 14/12) ---------- */
+{
+  const erp = freshErp();
+  const r = {
+    mixed: row({
+      number: "ZCO25941514",
+      base: "54,51",
+      vatRate: "10",
+      base2: "6,90",
+      vatRate2: "21",
+      total: "68,31",
+    }),
+    half: row({ number: "M-1", base: "50", vatRate: "10", base2: "10", total: "67,10" }),
+    sameRate: row({
+      number: "M-2",
+      base: "50",
+      vatRate: "21",
+      base2: "10",
+      vatRate2: "21",
+      total: "72,60",
+    }),
+    noFirst: row({ number: "M-3", base: "50", base2: "10", vatRate2: "21", total: "67,10" }),
+    wrongTotal: row({
+      number: "M-4",
+      base: "50",
+      vatRate: "10",
+      base2: "10",
+      vatRate2: "21",
+      total: "70",
+    }),
+  };
+  const p = plan(erp, Object.values(r));
+  const c = (x) => p.creates.find((k) => k.row === x.row);
+  const m = c(r.mixed);
+  is(
+    m &&
+      m.baseCents === 6141 &&
+      m.vatCents === 690 &&
+      m.totalCents === 6831 &&
+      JSON.stringify(m.vatLines) ===
+        JSON.stringify([
+          { baseCents: 5451, vatBp: 1000, vatCents: 545 },
+          { baseCents: 690, vatBp: 2100, vatCents: 145 },
+        ]),
+    "54,51 al 10 % + 6,90 al 21 % = 68,31: entra con sus dos líneas",
+    JSON.stringify(m || errOf(p, r.mixed)),
+  );
+  is(/van juntas/.test(errOf(p, r.half)), "«Base 2» sin «IVA % 2»: no entra", errOf(p, r.half));
+  is(
+    /mismo tipo/.test(errOf(p, r.sameRate)),
+    "dos veces el mismo tipo: no entra",
+    errOf(p, r.sameRate),
+  );
+  is(
+    /escribe también el primero/.test(errOf(p, r.noFirst)),
+    "sin el primer tipo: no entra",
+    errOf(p, r.noFirst),
+  );
+  is(
+    /dan 67,10 €, y la hoja dice 70,00 €/.test(errOf(p, r.wrongTotal)),
+    "total que no sale de las dos líneas: no entra",
+    errOf(p, r.wrongTotal),
+  );
+  const done = B.applyFacturas(erp, { creates: [m], blocked: null }, "t");
+  const bill = erp.state.bills.find((b) => b.number === "ZCO25941514");
+  const vs = erp.vatSummary("2026-Q4");
+  is(
+    done.created === 1 &&
+      bill &&
+      bill.vatLines.length === 2 &&
+      bill.vatBp === 1000 &&
+      vs.byRate[1000].inputBaseCents === 5451 &&
+      vs.byRate[1000].inputVatCents === 545 &&
+      vs.byRate[2100].inputBaseCents === 690 &&
+      vs.byRate[2100].inputVatCents === 145,
+    "registrada: el resumen de IVA del trimestre cuenta cada línea en su tipo",
+    JSON.stringify({ done, lines: bill && bill.vatLines, byRate: vs.byRate }),
+  );
+  let refused = "";
+  try {
+    erp.correctBill(bill.id, { baseCents: 7000 }, "t");
+  } catch (e) {
+    refused = e.message;
+  }
+  is(
+    /several tax rates/.test(refused),
+    "«Corregir» no toca la base de una factura con dos tipos",
+    refused,
   );
 }
 
@@ -825,7 +917,8 @@ function xlsx(sheets) {
   /* The header of the template as it was BEFORE the withholding columns:
      a sheet filled in the old format still imports, because columns are
      found by name, not by position. */
-  const head = B.FACTURA_COLUMNS.filter((c) => !/^irpf/.test(c.key)).map((c) => c.lab);
+  // …and before the second VAT line (base2, vatRate2), which came later still.
+  const head = B.FACTURA_COLUMNS.filter((c) => !/^irpf|2$/.test(c.key)).map((c) => c.lab);
   const shead = B.SERIE_COLUMNS.map((c) => c.lab);
   const inv = [
     head,

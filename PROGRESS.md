@@ -5183,3 +5183,10 @@ herramientas de escritura.
   subida, alta de proveedor, registro, las tres opciones de asignación, reparto
   con notas, rechazos y revocación. Pendiente para producción: LEGAL_REVIEW §17,
   activar el conector fuera de dev, copia de seguridad y la palabra del operador.
+
+## S197 · IVA mixto en una factura de proveedor (BigMat ZCO25941514)
+
+- Plantilla de facturas: «Base 2» / «IVA % 2» opcionales; el ERP guarda las dos
+  líneas, el resumen de IVA las cuenta por tipo, exportación con «Desglose
+  IVA». `tests/bill-import` 85/85. Tratamiento fiscal pendiente de la gestoría
+  (C6).
