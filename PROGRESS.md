@@ -5190,3 +5190,12 @@ herramientas de escritura.
   líneas, el resumen de IVA las cuenta por tipo, exportación con «Desglose
   IVA». `tests/bill-import` 85/85. Tratamiento fiscal pendiente de la gestoría
   (C6).
+
+## Publicado en producción · 14/12/2026 (9b15ebc)
+
+Por indicación del operador («backup and release to prod»): copia
+`canei-erp-2026-12-14T16-34-39Z.dump.age` (Ops › backup-now, run 49336450829) y
+Deploy con release (run 49336646862): smoke, promote y verify en verde,
+«production is serving 9b15ebc». Sale todo lo de S185–S197 salvo el conector,
+que sigue sólo en dev (y con él la subida directa a pendientes). Rollback:
+restaurar esa copia, o Deploy de 0165b35 con release.
