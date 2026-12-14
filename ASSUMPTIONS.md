@@ -13394,3 +13394,28 @@ cerradas).
   curso:** eso es B2 («Eliminar partida» → adicional negativo), todavía por
   hacer. Hoy un adicional negativo ni siquiera se puede enviar: la regla
   «Partida con margen negativo» lo bloquea.
+
+## S196 · «Corregir factura»: una factura de proveedor se corrige en su sitio (2026-12-14)
+
+El operador (14/12) tiene que corregir Bon Preu (nº mal leído, 21 € de IVA en vez
+del 21 %, sin NIF) y Luengo nº 7 (alquiler sin la retención del 19 %). No había
+pantalla de edición: sólo «Anular registro» y volver a registrar, que pierde el
+reparto y está prohibido en una factura conciliada. `correctBill` existía sin
+pantalla, sin IRPF y con un bloqueo de «pagada» que sí funcionaba. **Decisiones:**
+
+- **Botón «Corregir» en Proveedores y pagos** con nº, ref. del proveedor, fechas,
+  base, IVA % (sólo tipos legales, 4 % incluido) y cuota tal cual la factura,
+  IRPF % y tipo (111/115), y total del documento, que tiene que cuadrar.
+- **Una factura con un pago conserva su total.** Corregir cómo se compone (IVA,
+  retención) deja el pago y la conciliación exactos; cambiar el total los
+  dejaría mal sin avisar. Para eso, primero se deshace el pago/conciliación.
+  Luengo 7 entra justo en este caso: 765,00 antes y después.
+- **Trimestre enviado a la gestoría: no se corrige**, se registra un abono.
+- **Se conserva** el reparto (reescalado si cambia la base, con su cuenta y su
+  nota), el documento adjunto y el vínculo con el documento de Documentos.
+- **NIF:** la factura guarda el nombre y el NIF del día del registro; una casilla
+  los vuelve a tomar de la ficha del proveedor (Bon Preu se registró sin NIF).
+- **No se repite un número** del mismo proveedor.
+- **Rollback:** la auditoría guarda las cifras de antes y después; corregir otra
+  vez con las de antes lo deshace. En producción, además, copia de seguridad
+  (Ops › backup-now) antes de tocar nada.

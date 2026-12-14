@@ -6907,6 +6907,31 @@ window.CANEI_DICT = {
     ["IRPF %", "IRPF %"],
     ["Importe IRPF", "IRPF amount"],
     ["Cuota IVA", "VAT amount"],
+    // 14/12 · corregir una factura de proveedor en su sitio.
+    ["NIF en la factura", "Tax ID on the invoice"],
+    ["IVA %", "VAT %"],
+    ["Guardar corrección", "Save correction"],
+    ["Falta el tipo", "Type missing"],
+    [
+      "Poner en la factura el nombre y el NIF de la ficha del proveedor",
+      "Put the name and tax ID from the supplier's file on the invoice",
+    ],
+    [
+      "Tiene un pago registrado: se puede corregir cómo se compone el total, pero el total tiene que seguir siendo",
+      "It has a payment recorded: how the total is made up can be corrected, but the total has to stay",
+    ],
+    [
+      "Tiene un pago registrado: el total no puede cambiar. Deshaga primero el pago o la conciliación.",
+      "It has a payment recorded: the total cannot change. Undo the payment or the reconciliation first.",
+    ],
+    [
+      "Indique si la retención es profesional (111) o de alquiler (115).",
+      "Say whether the withholding is professional (111) or rent (115).",
+    ],
+    [
+      "⚠ Ese proveedor ya tiene otra factura con ese número",
+      "⚠ That supplier already has another invoice with that number",
+    ],
     // 14/12 · eliminar un presupuesto que nunca se envió.
     ["Eliminar el presupuesto", "Delete the budget"],
     ["Presupuesto eliminado", "Budget deleted"],

@@ -5170,3 +5170,16 @@ herramientas de escritura.
 - B1: controles de avance a la izquierda, partidas a la derecha.
 - Pruebas: project-lifecycle 20/20, navegador (ordenar, eliminar adicional, B1).
 - Siguiente: B2 (adicional negativo desde «Eliminar partida»).
+
+## S196 · «Corregir factura» (Bon Preu, Luengo nº 7)
+
+- Corregir una factura de proveedor en su sitio, con IRPF, sin perder reparto,
+  documento ni pagos; una pagada conserva su total. `tests/bill-correction`
+  15/15 (en CI), navegador S196.
+- Siguiente: IVA mixto en una factura (BigMat ZCO25941514) — columnas
+  «Base 2 / IVA % 2» en la plantilla; tratamiento fiscal pendiente de la
+  gestoría (C6).
+- **Piloto del conector en dev (parte B): OK completo** (operador, 14/12):
+  subida, alta de proveedor, registro, las tres opciones de asignación, reparto
+  con notas, rechazos y revocación. Pendiente para producción: LEGAL_REVIEW §17,
+  activar el conector fuera de dev, copia de seguridad y la palabra del operador.

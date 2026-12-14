@@ -4352,6 +4352,85 @@ async function testSupplierBillEntry(browser, base) {
       );
     else bad("S192: VAT rate in the export", JSON.stringify({ rounded, mixed, got: !!vatDl }));
 
+    /* S196 · «Corregir factura»: Luengo nº 7 — a paid rent invoice that is
+       missing its withholding — corrected in place; the total and the payment
+       stay, and changing the total of a paid invoice is stopped on screen. */
+    const corr = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const sup = erp.state.parties.find((p) =>
+        (p.roles || []).some((r) => ["supplier", "subcontractor", "selfEmployed"].includes(r)),
+      );
+      const b = erp.registerBill(
+        {
+          supplierId: sup.id,
+          number: "E2E-LUENGO-7",
+          date: erp.today,
+          baseCents: 75000,
+          vatBp: 2100,
+          vatCents: 1500,
+          allocations: [{ overheadCategory: "rent", kind: "other", amountCents: 75000 }],
+        },
+        "e2e",
+      );
+      erp.payBills(
+        {
+          amountCents: 76500,
+          method: "transfer",
+          billAllocations: [{ billId: b.id, amountCents: 76500 }],
+        },
+        "e2e",
+      );
+      goTab("supplier-invoices", "_supplierBills");
+      await sleep(600);
+      const q = document.getElementById("sbQ");
+      q.value = "E2E-LUENGO-7";
+      q.dispatchEvent(new Event("input"));
+      await sleep(400);
+      const btn = document.querySelector(`[data-billedit="${b.id}"]`);
+      if (!btn) return { button: false };
+      btn.click();
+      await sleep(400);
+      const set = (id, v) => {
+        const el = document.getElementById(id);
+        el.value = v;
+        el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input"));
+      };
+      set("bc_total", "800");
+      const blockedPaid = document.getElementById("bc_go").disabled;
+      set("bc_total", "765");
+      set("bc_vat", "157.50");
+      set("bc_irpf", "19");
+      const needsKind = document.getElementById("bc_go").disabled;
+      set("bc_kind", "rent");
+      const ready = !document.getElementById("bc_go").disabled;
+      document.getElementById("bc_go").click();
+      await sleep(500);
+      q.value = "";
+      q.dispatchEvent(new Event("input"));
+      return {
+        button: true,
+        blockedPaid,
+        needsKind,
+        ready,
+        stored: [b.vatCents, b.irpfBp, b.irpfCents, b.totalCents, erp.withholdingKindOf(b)].join(
+          "/",
+        ),
+        owed: erp.billOutstandingCents(b.id),
+      };
+    });
+    if (
+      corr.button &&
+      corr.blockedPaid &&
+      corr.needsKind &&
+      corr.ready &&
+      corr.stored === "15750/1900/14250/76500/rent" &&
+      corr.owed === 0
+    )
+      ok(
+        "S196: «Corregir» adds Luengo 7's withholding in place — total and payment unchanged; a paid total cannot change",
+      );
+    else bad("S196: correct a supplier invoice", JSON.stringify(corr));
+
     // ── a photographed document becomes that invoice ──
     const capId = await pg.evaluate(() => {
       const sup = erp.state.parties.find((p) =>

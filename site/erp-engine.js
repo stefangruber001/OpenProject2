@@ -15691,30 +15691,182 @@
       this._log(user, "markPurchaseDelivered", pu.number);
       return pu;
     }
-    _billLocked(b) {
-      if (b.status === "paid" || b.status === "partPaid") return "paid";
-      const q = quarterOf(b.date);
-      if ((this.state.packagesSent || []).some((p) => p.quarter === q)) return "quarter-sent";
-      return null;
-    }
+    /**
+     * Correct a registered supplier invoice IN PLACE (operator, 14/12).
+     *
+     * The only way back used to be «Anular registro» and typing it again,
+     * which lost the split across jobs, and was refused outright on a bill
+     * already matched to its bank line — the case that needs it most: a
+     * withholding missing from a rent invoice whose total, and therefore its
+     * payment, was right all along. So:
+     *
+     * - What the paper says can be corrected: number, the supplier's own
+     *   reference, dates, base, the tax rate AND its printed amount, the
+     *   withholding rate, amount and kind. A rate that is not a legal one is
+     *   refused (S192). The figures must add up to `expectTotalCents` when
+     *   the caller states one.
+     * - A bill with money against it keeps its TOTAL. Correcting how the
+     *   total is made up (tax, withholding) leaves the payment and the bank
+     *   match exactly right; changing the total would leave them wrong with
+     *   nothing saying so, so that needs the payment undone first.
+     * - A quarter already sent to the accountant is closed: a credit note.
+     * - The split across jobs is kept, rescaled to a new base, and the
+     *   attached document and the capture link are untouched.
+     * - `refreshSupplier` re-stamps the issuer's name and tax id from the
+     *   supplier's file — for a bill registered before the file had them.
+     *
+     * The audit line records the figures before and after, which is the
+     * rollback: the same correction with the old values.
+     */
     correctBill(id, patch, user) {
       const b = this.state.bills.find((x) => x.id === id);
       if (!b) throw new Error("Bill not found");
-      const lock = this._billLocked(b);
-      if (lock)
-        throw new Error("Bill is locked (" + lock + ") — register a supplier credit note instead");
-      const allowed = ["baseCents", "vatBp", "number", "date", "dueDate"];
-      for (const k of Object.keys(patch)) if (!allowed.includes(k)) delete patch[k];
-      Object.assign(b, patch);
-      b.vatCents = Math.round((b.baseCents * (b.vatBp || 0)) / 10000);
-      // The rate lives on the bill as irpfBp — registerBill copies it from the
-      // supplier profile. Reading irpfRateBp (the field name on the PARTY) made
-      // this condition permanently false, so correcting the base recomputed the
-      // tax and left the withholding stale, and the total was wrong by the
-      // difference.
-      b.irpfCents = b.irpfBp ? Math.round((b.baseCents * b.irpfBp) / 10000) : b.irpfCents;
-      b.totalCents = b.baseCents + b.vatCents - (b.irpfCents || 0);
-      this._log(user, "correctBill", b.number);
+      const q = quarterOf(patch && patch.date ? patch.date : b.date);
+      if (
+        (this.state.packagesSent || []).some(
+          (p) => p.quarter === quarterOf(b.date) || p.quarter === q,
+        )
+      )
+        throw new Error("Bill is locked (quarter-sent) — register a supplier credit note instead");
+      const allowed = [
+        "baseCents",
+        "vatBp",
+        "vatCents",
+        "irpfBp",
+        "irpfCents",
+        "irpfKind",
+        "number",
+        "supplierDocRef",
+        "date",
+        "dueDate",
+        "expectTotalCents",
+        "refreshSupplier",
+      ];
+      const pt = {};
+      for (const k of Object.keys(patch || {})) if (allowed.includes(k)) pt[k] = patch[k];
+      const before = {
+        number: b.number,
+        baseCents: b.baseCents,
+        vatBp: b.vatBp,
+        vatCents: b.vatCents,
+        irpfBp: b.irpfBp,
+        irpfCents: b.irpfCents,
+        totalCents: b.totalCents,
+      };
+      const base = pt.baseCents != null ? cents(pt.baseCents) : b.baseCents;
+      const vatBp = pt.vatBp != null ? Math.round(pt.vatBp) : b.vatBp;
+      const legal = [...new Set([...LISTS.vatRates, 400])];
+      if (pt.vatBp != null && !legal.includes(vatBp))
+        throw new Error("Not a legal tax rate: " + vatBp / 100 + " %");
+      /* The tax AMOUNT is the paper's when it is given; otherwise it follows
+         the rate whenever the base or the rate moved, and stays as it was
+         when neither did. */
+      const vatCents =
+        pt.vatCents != null
+          ? cents(pt.vatCents)
+          : pt.baseCents != null || pt.vatBp != null
+            ? Math.round((base * (vatBp || 0)) / 10000)
+            : b.vatCents;
+      const irpfBp = pt.irpfBp != null ? Math.round(pt.irpfBp) : b.irpfBp || 0;
+      let irpfCents =
+        pt.irpfCents != null
+          ? cents(pt.irpfCents)
+          : irpfBp
+            ? Math.round((base * irpfBp) / 10000)
+            : b.irpfCents || 0;
+      if (!irpfBp && pt.irpfBp != null) irpfCents = 0;
+      if (irpfBp && Math.abs(irpfCents - Math.round((base * irpfBp) / 10000)) > 1)
+        throw new Error(
+          "The withholding does not match its rate: " +
+            irpfBp / 100 +
+            "% of " +
+            base +
+            "c is " +
+            Math.round((base * irpfBp) / 10000) +
+            "c, not " +
+            irpfCents +
+            "c",
+        );
+      const totalCents = base + vatCents - irpfCents;
+      if (pt.expectTotalCents != null && Math.abs(cents(pt.expectTotalCents) - totalCents) > 1)
+        throw new Error(
+          "The figures do not add up to the document's total: " +
+            totalCents +
+            "c, not " +
+            cents(pt.expectTotalCents) +
+            "c",
+        );
+      const paid = this._billPayments(id).length > 0 || ["paid", "partPaid"].includes(b.status);
+      if (paid && totalCents !== b.totalCents)
+        throw new Error(
+          "Bill is locked (paid) — its total cannot change while a payment is recorded against it",
+        );
+      const number = pt.number != null ? String(pt.number).trim() : b.number;
+      if (!number) throw new Error("A bill needs its number");
+      const ref = pt.supplierDocRef != null ? String(pt.supplierDocRef).trim() : b.supplierDocRef;
+      const nKey = squashRef(number),
+        rKey = squashRef(ref);
+      const dup = this.state.bills.find(
+        (x) =>
+          x.id !== b.id &&
+          x.supplierId === b.supplierId &&
+          ((nKey && squashRef(x.number) === nKey) ||
+            (rKey && squashRef(x.supplierDocRef) === rKey)),
+      );
+      if (dup) throw new Error("That supplier already has a bill with that number: " + dup.number);
+      const kind =
+        pt.irpfKind != null
+          ? WITHHOLDING_KINDS.includes(pt.irpfKind)
+            ? pt.irpfKind
+            : ""
+          : b.irpfKind || "";
+      /* The split follows the base: same destinations, rescaled, last row
+         taking the rounding — and each row re-filed to its account. */
+      if (base !== b.baseCents && (b.allocations || []).length)
+        b.allocations = this._rescaleAllocations(b.allocations, base).map((a) =>
+          this.withAccountCode(a),
+        );
+      Object.assign(b, {
+        number,
+        supplierDocRef: ref || "",
+        date: pt.date || b.date,
+        dueDate: pt.dueDate !== undefined ? pt.dueDate || b.dueDate : b.dueDate,
+        baseCents: base,
+        vatBp,
+        vatCents,
+        irpfBp,
+        irpfCents,
+        irpfKind: irpfCents ? kind : "",
+        totalCents,
+      });
+      if (pt.refreshSupplier) {
+        const sup = this.party(b.supplierId);
+        b.supplierName = sup.name || b.supplierName;
+        b.supplierTaxId = sup.taxId || b.supplierTaxId;
+      }
+      const e2 = (c) => (c / 100).toFixed(2);
+      this._log(
+        user,
+        "correctBill",
+        before.number +
+          (number !== before.number ? " → " + number : "") +
+          " · base " +
+          e2(before.baseCents) +
+          "/" +
+          e2(base) +
+          " · IVA " +
+          e2(before.vatCents) +
+          "/" +
+          e2(vatCents) +
+          " · IRPF " +
+          e2(before.irpfCents || 0) +
+          "/" +
+          e2(irpfCents) +
+          " · total " +
+          e2(before.totalCents) +
+          "/" +
+          e2(totalCents),
+      );
       return b;
     }
     /**

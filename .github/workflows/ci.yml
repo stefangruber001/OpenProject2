@@ -192,6 +192,12 @@ jobs:
         if: always()
         run: node tests/project-lifecycle/run.mjs
 
+      # «Corregir factura»: una factura de proveedor se corrige en su sitio
+      # (Luengo nº 7 y Bon Preu, 14/12); una pagada conserva su total.
+      - name: Correct a supplier invoice in place
+        if: always()
+        run: node tests/bill-correction/run.mjs
+
       # ORG-04 with the company's own convention: a business already on invoice
       # 56 cannot have a book that restarts at 1.
       - name: Document numbering (shape, starting point, year rule)

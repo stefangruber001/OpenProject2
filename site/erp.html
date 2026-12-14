@@ -21047,6 +21047,10 @@
         professional: "Profesional (modelo 111)",
         rent: "Alquiler (modelo 115)",
       };
+      const BC_PAID_TOTAL =
+        '<span class="pill r">Pagada</span> <span>Tiene un pago registrado: el total no puede cambiar. Deshaga primero el pago o la conciliación.</span>';
+      const BC_KIND_MISSING =
+        '<span class="pill y">Falta el tipo</span> <span>Indique si la retención es profesional (111) o de alquiler (115).</span>';
       const BD_TOT_OFF =
         '<span class="pill r">No cuadra</span> <span>Base + IVA − retención no da el total del documento. Revisa las cifras con la factura.</span>';
       const BILL_BLOCK = {
@@ -21071,6 +21075,143 @@
        * What may NOT be un-registered is named rather than merely refused, so
        * a disabled button is never a wall — see `billDeleteBlock`.
        */
+      /**
+       * «Corregir factura» (operator, 14/12): the registered invoice corrected
+       * in place — number, the supplier's reference, dates, base, tax rate and
+       * its printed amount, the withholding — keeping its split across jobs,
+       * its document and its payments. `correctBill` holds the rules; this
+       * form says them first, in words, so the engine's refusals are a
+       * backstop rather than the first thing anybody reads:
+       *   · the figures must give the document's total;
+       *   · an invoice with a payment keeps its total (Luengo's missing
+       *     withholding changes how 765,00 is made up, not the 765,00);
+       *   · the tax rate is one of the legal ones.
+       */
+      function billCorrectDrawer(billId) {
+        const b = erp.state.bills.find((x) => x.id === billId);
+        if (!b) return;
+        const sup = erp.state.parties.find((p) => p.id === b.supplierId) || {};
+        const paid = erp.billOutstandingCents(b.id) !== b.totalCents;
+        const rates = [...new Set([...(ErpEngine.LISTS.vatRates || []), 400, b.vatBp || 0])].sort(
+          (x, y) => y - x,
+        );
+        const e2 = (c) => ((c || 0) / 100).toFixed(2);
+        const rateOpts = rates
+          .map(
+            (r) => `<option value="${r}"${r === b.vatBp ? " selected" : ""}>${r / 100} %</option>`,
+          )
+          .join("");
+        const kindOpts = [
+          ["", "—"],
+          ["professional", IRPF_KIND_LABEL.professional],
+          ["rent", IRPF_KIND_LABEL.rent],
+        ]
+          .map(
+            ([k, l]) =>
+              `<option value="${k}"${k === (b.irpfKind || erp.withholdingKindOf(b) || "") ? " selected" : ""}>${esc(l)}</option>`,
+          )
+          .join("");
+        const stampDiffers =
+          (sup.taxId && sup.taxId !== b.supplierTaxId) || (sup.name && sup.name !== b.supplierName);
+        const stampRow = stampDiffers
+          ? `<div class="field full"><label class="opt"><input type="checkbox" id="bc_stamp" checked> <span>Poner en la factura el nombre y el NIF de la ficha del proveedor</span> <b translate="no">${esc(sup.name || "")} · ${esc(sup.taxId || "—")}</b></label></div>`
+          : "";
+        const paidRow = paid
+          ? `<div class="field full" style="color:var(--muted);font-size:12.5px"><span>Tiene un pago registrado: se puede corregir cómo se compone el total, pero el total tiene que seguir siendo</span> <b translate="no">${eur(b.totalCents)}</b>.</div>`
+          : "";
+        const db = openDrawer("Corregir factura");
+        db.innerHTML = `<div class="card"><div class="daylist">
+          <div class="it"><span>Proveedor</span><span style="flex:1"></span><b translate="no">${esc(erp.billSupplier(b).name)}</b></div>
+          <div class="it"><span>NIF en la factura</span><span style="flex:1"></span><b translate="no">${esc(b.supplierTaxId || "—")}</b></div>
+         </div>
+         <div class="fgrid" style="padding:10px 12px 12px">
+          <div class="field"><label>Nº factura</label><input id="bc_num" value="${esc(b.number || "")}"></div>
+          <div class="field"><label>Ref. del proveedor</label><input id="bc_ref" value="${esc(b.supplierDocRef || "")}"></div>
+          <div class="field"><label>Fecha</label><input id="bc_date" type="date" value="${esc(b.date || "")}"></div>
+          <div class="field"><label>Vencimiento</label><input id="bc_due" type="date" value="${esc(b.dueDate || "")}"></div>
+          <div class="field"><label>Base imponible (€)</label><input id="bc_base" type="number" step="0.01" value="${e2(b.baseCents)}"></div>
+          <div class="field"><label>IVA %</label><select id="bc_rate">${rateOpts}</select></div>
+          <div class="field"><label>IVA (€)</label><input id="bc_vat" type="number" step="0.01" value="${e2(b.vatCents)}"></div>
+          <div class="field"><label>Retención IRPF (%)</label><input id="bc_irpf" type="number" step="0.5" min="0" max="47" value="${(b.irpfBp || 0) / 100}"></div>
+          <div class="field"><label>Retención (€)</label><input id="bc_irpfC" type="number" step="0.01" readonly value="${e2(b.irpfCents)}"></div>
+          <div class="field"><label>Tipo de retención</label><select id="bc_kind">${kindOpts}</select></div>
+          <div class="field"><label>Total del documento (€)</label><input id="bc_total" type="number" step="0.01" value="${e2(b.totalCents)}"></div>
+          ${stampRow}
+          ${paidRow}
+          <div class="field full" id="bc_check"></div>
+          <div class="field full"><button class="btn primary" id="bc_go">Guardar corrección</button></div>
+         </div></div>`;
+        const money = (sel) =>
+          Math.round(Number(String($(sel).value).replace(",", ".")) * 100) || 0;
+        const irpfBp = () =>
+          Math.round(Number(String($("#bc_irpf").value).replace(",", ".")) * 100) || 0;
+        const state = () => {
+          const base = money("#bc_base");
+          const irpf = Math.round((base * irpfBp()) / 10000);
+          const calc = base + money("#bc_vat") - irpf;
+          const doc = money("#bc_total");
+          return { base, irpf, calc, doc };
+        };
+        const check = () => {
+          const st = state();
+          $("#bc_irpfC").value = (st.irpf / 100).toFixed(2);
+          let msg = "";
+          if (Math.abs(st.calc - st.doc) > 1) msg = BD_TOT_OFF;
+          else if (paid && st.doc !== b.totalCents) msg = BC_PAID_TOTAL;
+          else if (irpfBp() > 0 && !$("#bc_kind").value) msg = BC_KIND_MISSING;
+          $("#bc_check").innerHTML = msg;
+          $("#bc_go").disabled = !!msg;
+        };
+        const fromRate = () => {
+          $("#bc_vat").value = (
+            Math.round((money("#bc_base") * Number($("#bc_rate").value)) / 10000) / 100
+          ).toFixed(2);
+          check();
+        };
+        $("#bc_base").oninput = fromRate;
+        $("#bc_rate").onchange = fromRate;
+        ["#bc_vat", "#bc_irpf", "#bc_total"].forEach((id) => ($(id).oninput = check));
+        $("#bc_kind").onchange = check;
+        check();
+        $("#bc_go").onclick = () => {
+          const st = state();
+          const num = $("#bc_num").value.trim();
+          const clash = erp.state.bills.find(
+            (x) =>
+              x.id !== b.id &&
+              x.supplierId === b.supplierId &&
+              num &&
+              String(x.number)
+                .replace(/[^0-9A-Za-z]/g, "")
+                .toUpperCase() === num.replace(/[^0-9A-Za-z]/g, "").toUpperCase(),
+          );
+          if (clash) {
+            toast("⚠ Ese proveedor ya tiene otra factura con ese número");
+            return;
+          }
+          mutate(() => {
+            erp.correctBill(
+              b.id,
+              {
+                number: num,
+                supplierDocRef: $("#bc_ref").value,
+                date: $("#bc_date").value || b.date,
+                dueDate: $("#bc_due").value || null,
+                baseCents: st.base,
+                vatBp: Number($("#bc_rate").value),
+                vatCents: money("#bc_vat"),
+                irpfBp: irpfBp(),
+                irpfCents: st.irpf,
+                irpfKind: $("#bc_kind").value,
+                expectTotalCents: st.doc,
+                refreshSupplier: !!($("#bc_stamp") && $("#bc_stamp").checked),
+              },
+              "backoffice",
+            );
+            closeDrawer();
+          }, "Factura corregida");
+        };
+      }
       function billUnregisterDrawer(billId) {
         const b = erp.state.bills.find((x) => x.id === billId);
         if (!b) return;
@@ -26202,7 +26343,7 @@
                 label: "",
                 noExport: true,
                 html: (r) =>
-                  `<button class="btn sm" data-billfix="${r.id}">Anular registro</button> ${billDocCell(r.id)}`,
+                  `<button class="btn sm" data-billedit="${r.id}">Corregir</button> <button class="btn sm" data-billfix="${r.id}">Anular registro</button> ${billDocCell(r.id)}`,
               },
             ],
           });
@@ -26210,6 +26351,9 @@
           $("#sb_imp").onclick = () => billImportDrawer({ onDone: () => render() });
           v.querySelectorAll("[data-billfix]").forEach(
             (b) => (b.onclick = () => billUnregisterDrawer(b.dataset.billfix)),
+          );
+          v.querySelectorAll("[data-billedit]").forEach(
+            (b) => (b.onclick = () => billCorrectDrawer(b.dataset.billedit)),
           );
           v.querySelectorAll("[data-billdoc]").forEach(
             (b) => (b.onclick = () => billDocDrawer(b.dataset.billdoc)),

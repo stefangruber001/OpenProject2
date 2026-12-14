@@ -5400,6 +5400,21 @@ window.CANEI_DICT.ca = {
   "IRPF %": "IRPF %",
   "Importe IRPF": "Import IRPF",
   "Cuota IVA": "Quota IVA",
+  // 14/12 · corregir una factura de proveedor en su sitio.
+  "NIF en la factura": "NIF a la factura",
+  "IVA %": "IVA %",
+  "Guardar corrección": "Desar la correcció",
+  "Falta el tipo": "Falta el tipus",
+  "Poner en la factura el nombre y el NIF de la ficha del proveedor":
+    "Posar a la factura el nom i el NIF de la fitxa del proveïdor",
+  "Tiene un pago registrado: se puede corregir cómo se compone el total, pero el total tiene que seguir siendo":
+    "Té un pagament registrat: es pot corregir com es compon el total, però el total ha de continuar sent",
+  "Tiene un pago registrado: el total no puede cambiar. Deshaga primero el pago o la conciliación.":
+    "Té un pagament registrat: el total no pot canviar. Desfeu primer el pagament o la conciliació.",
+  "Indique si la retención es profesional (111) o de alquiler (115).":
+    "Indiqueu si la retenció és professional (111) o de lloguer (115).",
+  "⚠ Ese proveedor ya tiene otra factura con ese número":
+    "⚠ Aquest proveïdor ja té una altra factura amb aquest número",
   // 14/12 · eliminar un presupuesto que nunca se envió.
   "Eliminar el presupuesto": "Eliminar el pressupost",
   "Presupuesto eliminado": "Pressupost eliminat",
