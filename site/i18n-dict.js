@@ -6907,6 +6907,13 @@ window.CANEI_DICT = {
     ["IRPF %", "IRPF %"],
     ["Importe IRPF", "IRPF amount"],
     ["Cuota IVA", "VAT amount"],
+    // 14/12 · eliminar un presupuesto que nunca se envió.
+    ["Eliminar el presupuesto", "Delete the budget"],
+    ["Presupuesto eliminado", "Budget deleted"],
+    [
+      "Se elimina el presupuesto con todas sus versiones. Nunca se envió al cliente. No se puede deshacer.",
+      "The budget is deleted with all its versions. It was never sent to the customer. This cannot be undone.",
+    ],
     // B3/B5 · Obras: finalizadas y eliminar una obra vacía.
     ["Finalizadas", "Finished"],
     ["Finalizada", "Finished"],

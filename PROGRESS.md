@@ -5160,3 +5160,13 @@ herramientas de escritura.
 - Auditoría de traducción 157 (techo bajado de 158 a 157).
 - Pendiente de la sesión: B1 (botones de avance a la izquierda) y B2
   («Eliminar partida» → adicional negativo).
+
+## S195 · Revisión 14/12: eliminar presupuestos, ordenar tablas, B1
+
+- Eliminar un presupuesto/adicional que nunca se envió; «Abrir la obra» desde el
+  presupuesto aceptado sin obra.
+- Todas las tablas de registro se ordenan por columna; Estado de presupuestos en
+  el orden de A3.
+- B1: controles de avance a la izquierda, partidas a la derecha.
+- Pruebas: project-lifecycle 20/20, navegador (ordenar, eliminar adicional, B1).
+- Siguiente: B2 (adicional negativo desde «Eliminar partida»).

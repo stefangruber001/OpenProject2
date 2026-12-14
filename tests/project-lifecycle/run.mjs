@@ -132,6 +132,51 @@ function accepted() {
   is(!erp.projectFinished(prj.id), "si se reabre una línea, vuelve a estar en curso");
 }
 
+/* ---------- 14/12 · un presupuesto que nunca se envió se puede eliminar ---------- */
+{
+  const { erp, cust } = accepted();
+  const draft = erp.createBudget({ partyId: cust.id, vatBp: 1000 });
+  erp.state.visits.push({ id: "vis_e2e", budgetId: draft.id });
+  is(
+    erp.budgetDeleteBlock(draft.id) === null,
+    "un borrador se puede eliminar",
+    erp.budgetDeleteBlock(draft.id),
+  );
+  erp.deleteBudget(draft.id, "t");
+  is(!erp.state.budgets.some((b) => b.id === draft.id), "eliminado");
+  is(
+    erp.state.visits.find((v) => v.id === "vis_e2e").budgetId === null,
+    "la visita de la que salió queda libre para otro presupuesto",
+  );
+}
+{
+  const { erp, cust } = accepted();
+  const sent = erp.createBudget({ partyId: cust.id, vatBp: 1000 });
+  const ch = erp.addChapter(sent.id, { name: "X" });
+  erp.addLine(sent.id, ch.id, {
+    code: "PRU",
+    desc: "Partida de prueba",
+    unit: "ud",
+    qtyMilli: 1000,
+    priceCents: 10000,
+    costCents: 0,
+  });
+  erp.issueVersion(sent.id, { channel: "email" });
+  is(
+    erp.budgetDeleteBlock(sent.id) === "issued",
+    "uno enviado al cliente no se elimina",
+    erp.budgetDeleteBlock(sent.id),
+  );
+}
+{
+  const { erp, bud } = accepted();
+  is(
+    erp.budgetDeleteBlock(bud.id) === "accepted",
+    "uno aceptado no se elimina",
+    erp.budgetDeleteBlock(bud.id),
+  );
+}
+
 const failed = checks.filter((c) => !c.pass);
 for (const c of checks)
   console.log((c.pass ? "  ✓ " : "  ✗ ") + c.n + (c.pass ? "" : "  → " + c.d));

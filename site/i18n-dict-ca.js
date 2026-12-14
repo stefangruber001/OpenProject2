@@ -5400,6 +5400,11 @@ window.CANEI_DICT.ca = {
   "IRPF %": "IRPF %",
   "Importe IRPF": "Import IRPF",
   "Cuota IVA": "Quota IVA",
+  // 14/12 · eliminar un presupuesto que nunca se envió.
+  "Eliminar el presupuesto": "Eliminar el pressupost",
+  "Presupuesto eliminado": "Pressupost eliminat",
+  "Se elimina el presupuesto con todas sus versiones. Nunca se envió al cliente. No se puede deshacer.":
+    "S'elimina el pressupost amb totes les seves versions. Mai es va enviar al client. No es pot desfer.",
   // B3/B5 · Obras: finalizadas y eliminar una obra vacía.
   Finalizadas: "Finalitzades",
   Finalizada: "Finalitzada",

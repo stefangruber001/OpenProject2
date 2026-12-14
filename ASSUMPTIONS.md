@@ -13366,3 +13366,31 @@ contrato, arranca las garantías y fija el margen final: una decisión con diner
 que una barra de avance no debe tomar. Si se reabre una línea, la obra vuelve a
 «En curso». Obras tiene dos pestañas: «En curso» y «Finalizadas» (al 100 % o
 cerradas).
+
+## S195 · Revisión del operador (14/12): eliminar presupuestos, ordenar tablas, B1 (2026-12-14)
+
+- **Eliminar un presupuesto (o adicional) creado por error.** Sólo si nunca se
+  envió al cliente (ninguna versión emitida), no está aceptado y nada lo nombra
+  (obra, contrato, anexo, factura…). Uno enviado se queda en el registro: el
+  cliente lo tiene; se rechaza o caduca. La visita de la que salió no bloquea:
+  queda libre para escribir otro. El número no se reutiliza (un hueco en la
+  numeración de presupuestos no es fiscal; un número repetido sí confunde).
+- **«Abrir la obra» en el propio presupuesto aceptado** cuando su obra se
+  eliminó (B3), además de en el recorrido. Pendiente de confirmar con Diorka
+  qué hacer con el presupuesto en ese caso; hoy se queda aceptado.
+- **Todas las tablas de registro se ordenan por columna** (clic: ascendente; otro
+  clic: descendente; flecha en la columna ordenada). Nada se ordena hasta que
+  alguien pulsa: cada registro conserva su orden propio. Importes, fechas
+  dd/mm/aaaa y texto se ordenan como tales; «—» siempre al final. Estado de
+  presupuestos ordena por A3 (aceptados, enviados, borradores, rechazados,
+  caducados), no alfabéticamente. Afecta a todos los registros que usan la
+  lista común (presupuestos, obras, documentos, facturas, terceros…); las
+  pocas tablas hechas a mano no cambian.
+- **B1:** en el avance de la obra, los botones de estado y el porcentaje van a
+  la izquierda, en una columna, y la partida/subpartida a la derecha (la
+  sangría de la subpartida pasa al nombre para que los botones queden
+  alineados).
+- **5 (C2b) no resuelve las partidas que no se ejecutarán en una obra en
+  curso:** eso es B2 («Eliminar partida» → adicional negativo), todavía por
+  hacer. Hoy un adicional negativo ni siquiera se puede enviar: la regla
+  «Partida con margen negativo» lo bloquea.

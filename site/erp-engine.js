@@ -12910,6 +12910,47 @@
       this._log(user, "deleteProject", p.code);
       return p;
     }
+    /**
+     * Why a budget cannot be deleted, or null when it can.
+     *
+     * A budget — an adicional included — created by mistake has to be able
+     * to go (operator, 14/12: «no puedo eliminar un adicional creado por
+     * error»). Only while it has never LEFT the company: a version that was
+     * sent is something the customer holds, and the register keeps it (it can
+     * be rejected or left to expire). And only while nothing points at it — a
+     * job, a contract, an annex, an invoice — found by looking for its id in
+     * every record, as `projectDeleteBlock` does. Its number is not reused:
+     * a gap in quote numbers is harmless, a reused number is not.
+     */
+    budgetDeleteBlock(budgetId) {
+      const b = this.budget(budgetId);
+      if (b.acceptedVersionId) return "accepted";
+      if ((b.versions || []).some((v) => v.issued)) return "issued";
+      /* A visit pointing at the quote written from it is the quote's ORIGIN,
+         not something built on it: deleting the quote unlinks the visit (so
+         a new quote can be written from it) rather than being refused. */
+      const skip = new Set(["budgets", "audit", "visits"]);
+      const names = (v) => {
+        if (v === budgetId) return true;
+        if (Array.isArray(v)) return v.some(names);
+        if (v && typeof v === "object") return Object.values(v).some(names);
+        return false;
+      };
+      for (const [k, v] of Object.entries(this.state))
+        if (!skip.has(k) && names(v)) return "has-records";
+      if (this.state.budgets.some((x) => x.id !== budgetId && names(x))) return "has-records";
+      return null;
+    }
+    /** Delete a budget that never left the company. */
+    deleteBudget(budgetId, user) {
+      const b = this.budget(budgetId);
+      const block = this.budgetDeleteBlock(budgetId);
+      if (block) throw new Error("This budget cannot be deleted: " + block);
+      this.state.budgets = this.state.budgets.filter((x) => x.id !== budgetId);
+      for (const v of this.state.visits || []) if (v.budgetId === budgetId) v.budgetId = null;
+      this._log(user, "deleteBudget", b.adiNumber || b.number);
+      return b;
+    }
     closeProject(projectId, user) {
       // stage 16
       const p = this.project(projectId);

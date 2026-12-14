@@ -3439,6 +3439,83 @@ async function testBudgetBuilder(browser, base) {
       );
     else bad("A6: accepted extras on the original budget", JSON.stringify(extrasPanel));
 
+    /* 14/12 · every register sorts by its headers; Estado sorts in A3's order.
+       And a draft adicional created by mistake can be deleted. */
+    const sorting = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      go("quotes");
+      await sleep(400);
+      const rank = (t) =>
+        /Aceptad/.test(t)
+          ? 0
+          : /Enviad/.test(t)
+            ? 1
+            : /Borrador/.test(t)
+              ? 2
+              : /Rechazad/.test(t)
+                ? 3
+                : /Caducad/.test(t)
+                  ? 4
+                  : 9;
+      const head = (label) =>
+        [...document.querySelectorAll("#view thead th[data-sort]")].find((th) =>
+          th.textContent.trim().startsWith(label),
+        );
+      const col = (label) => {
+        const ths = [...document.querySelectorAll("#view thead th")];
+        const i = ths.findIndex((th) => th.textContent.trim().startsWith(label));
+        return [...document.querySelectorAll("#view table.mlist tbody tr.click")].map((tr) =>
+          tr.children[i].textContent.trim(),
+        );
+      };
+      const sorted = (a, dir) => a.every((x, i) => i === 0 || dir * (x - a[i - 1]) >= 0);
+      head("Estado").click();
+      await sleep(300);
+      const asc = col("Estado").map(rank);
+      head("Estado").click();
+      await sleep(300);
+      const desc = col("Estado").map(rank);
+      const arrow = (head("Estado") || {}).textContent || "";
+      head("Base").click();
+      await sleep(300);
+      const money = col("Base").map((t) => Number(t.replace(/[€\s.]/g, "").replace(",", ".")));
+      // A draft adicional, deleted from its own screen.
+      const con = erp.state.contracts.find((c) => {
+        const p = erp.state.projects.find((x) => x.contractId === c.id);
+        return p && !p.closed && !["completed", "cancelled"].includes(c.status);
+      });
+      const a = erp.createAdicionalBudget(con.id, { reason: "E2E creado por error" }, "e2e");
+      go("quotes", a.id);
+      await sleep(600);
+      const btn = document.getElementById("bDelete");
+      btn && btn.click();
+      await sleep(300);
+      const okBtn = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent.trim() === "Eliminar" && b !== btn,
+      );
+      okBtn && okBtn.click();
+      await sleep(600);
+      const deleted = !erp.state.budgets.some((b) => b.id === a.id);
+      go("quotes");
+      await sleep(300);
+      return { asc, desc, arrow, money, hadButton: !!btn, deleted };
+    });
+    const nondec = (a) => a.every((x, i) => i === 0 || x >= a[i - 1]);
+    const noninc = (a) => a.every((x, i) => i === 0 || x <= a[i - 1]);
+    if (
+      nondec(sorting.asc) &&
+      noninc(sorting.desc) &&
+      /▼/.test(sorting.arrow) &&
+      nondec(sorting.money)
+    )
+      ok(
+        "registers sort by their headers; Estado sorts accepted → sent → draft → rejected → expired, and back",
+      );
+    else bad("register sorting", JSON.stringify(sorting));
+    if (sorting.hadButton && sorting.deleted)
+      ok("a draft adicional created by mistake is deleted from its own screen");
+    else bad("delete a draft adicional", JSON.stringify(sorting));
+
     // Open the one budget that is still a draft — a frozen version is
     // deliberately read-only, so editing has to be tried on an editable one.
     // The register's Estado column (COM-03) carries the stage pill per row.
@@ -7222,6 +7299,13 @@ async function testObrasLifecycle(browser, base) {
       await sleep(600);
       const btn = document.getElementById("gDel");
       const enabled = !!btn && !btn.disabled;
+      // B1: the progress controls come first in each row, the names after.
+      const rowsB1 = [...document.querySelectorAll("#progCtl .provrow")];
+      const controlsLeft =
+        rowsB1.length > 0 &&
+        rowsB1.every(
+          (row) => row.firstElementChild && row.firstElementChild.classList.contains("pstate"),
+        );
       btn && btn.click();
       await sleep(300);
       const ok = [...document.querySelectorAll("button")].find(
@@ -7253,6 +7337,7 @@ async function testObrasLifecycle(browser, base) {
         deleted,
         stillAccepted,
         contractBlocked,
+        controlsLeft,
       };
     });
     if (r.tabs && r.listedOpen && r.goneFromOpen && r.finished)
@@ -7265,6 +7350,9 @@ async function testObrasLifecycle(browser, base) {
         "B3: an empty obra with no contract can be deleted (its budget stays accepted); progress or a contract blocks it",
       );
     else bad("B3: delete an empty obra", JSON.stringify(r));
+    if (r.controlsLeft)
+      ok("B1: the progress controls sit on the left of every row, the partidas on the right");
+    else bad("B1: progress controls on the left", JSON.stringify(r));
     if (errs.length === 0) ok("obras lifecycle: no console errors");
     else bad("obras lifecycle: no console errors", errs.slice(0, 3).join(" | "));
   } catch (e) {
