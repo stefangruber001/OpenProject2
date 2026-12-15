@@ -14209,6 +14209,7 @@
            <button class="btn sm" id="rcClose" title="Bloquea el trimestre; exige que todo en él esté asignado">🔒 Bloquear trimestre</button>
          </div></div>
          ${transferCard(transfers)}
+         ${R && R.bulk && open.length ? BULK_CARD : ""}
          ${cashOpenCard(openCash)}
          ${!R ? '<div class="card"><div class="empty">El emparejamiento asistido necesita el módulo de capacidades, que no se ha cargado. Recarga la página.</div></div>' : ""}
          <div id="rcSelBar"></div>
@@ -14283,6 +14284,7 @@
         v.querySelectorAll("[data-cashopen]").forEach(
           (b) => (b.onclick = () => matchDrawer(b.dataset.cashopen)),
         );
+        if ($("#rcBulk")) $("#rcBulk").onclick = () => bulkMatchDrawer(r.from, r.to);
         /* The checkbox's own click handler stops the event there — without
                  this, ticking a box would also fire the row's onclick and open the
                  matching panel underneath it. */
@@ -14699,6 +14701,107 @@
         return `<div class="card"><div class="ch"><h3>Efectivo pendiente de justificar</h3>
            <span class="tag" translate="no">${list.length}</span></div>
           <div class="daylist" style="padding:10px 14px">${note}${rows}</div></div>`;
+      }
+      /* ============ Conciliar coincidencias (operator, 14/12) ============
+         Every movement whose answer is one document of the counterparty the
+         bank names, found at once and settled with one press. Computed when
+         the drawer opens, not on every render of the queue: it scores every
+         open movement against every open document. */
+      const BULK_CARD = `<div class="card"><div class="ch"><h3>Coincidencias con facturas</h3><span style="flex:1"></span>
+         <button class="btn sm primary" id="rcBulk">Buscar y conciliar</button></div>
+         <div class="daylist" style="padding:8px 14px"><div class="it" style="color:var(--muted)">Los movimientos que coinciden con una sola factura del proveedor o cliente que nombra el banco, para conciliarlos todos de una vez después de revisarlos.</div></div></div>`;
+      const BK_DONE = "Movimientos conciliados";
+      const BK_SOME_FAILED =
+        "⚠ Algunos movimientos no se han podido conciliar: siguen en la cola para revisarlos uno a uno";
+      function bulkMatchDrawer(from, to) {
+        const R = reconApi();
+        const { exact, near } = R.bulk(erp, from, to, bankAcc);
+        const reasons = erp.listActive("settlementReasons");
+        const row = (r, i, group, checked) => {
+          const m = r.movement;
+          const d = r.doc;
+          const gap =
+            group === "near" ? `<td class="num" translate="no">${eur(r.gapCents)}</td>` : "";
+          return `<tr><td><input type="checkbox" data-bulk="${group}:${i}"${checked ? " checked" : ""}></td>
+            <td>${fmtD(m.accountingDate)}</td>
+            <td>${esc(m.concept || m.merchantText || "")}</td>
+            <td class="num" translate="no">${eur(m.amountCents)}</td>
+            <td translate="no">${esc(d.reference || "")}</td>
+            <td>${esc(d.counterparty || "")}</td>
+            <td class="num" translate="no">${eur(d.outstandingCents)}</td>${gap}</tr>`;
+        };
+        const head = (withGap) =>
+          `<thead><tr><th></th><th>Fecha</th><th>Concepto</th><th class="num">Movimiento</th><th>Factura</th><th>Proveedor o cliente</th><th class="num">Pendiente</th>${withGap ? '<th class="num">Diferencia</th>' : ""}</tr></thead>`;
+        const exactHtml = exact.length
+          ? `<div class="scroll"><table>${head(false)}<tbody>${exact.map((r, i) => row(r, i, "exact", true)).join("")}</tbody></table></div>`
+          : '<div class="empty">Ningún movimiento coincide al céntimo con una sola factura.</div>';
+        const reasonOpts = reasons
+          .map((x) => `<option value="${esc(x.code)}">${esc(x.es)}</option>`)
+          .join("");
+        const nearHtml = near.length
+          ? `<div class="daylist" style="padding:8px 12px"><div class="it" style="color:var(--muted)">El banco pagó un poco menos de lo que dice la factura. Marque las que quiera cerrar y diga por qué: la diferencia se da por cerrada con ese motivo.</div>
+             <div class="it"><span>Motivo de la diferencia</span><span style="flex:1"></span><select id="bkReason">${reasonOpts}</select></div></div>
+             <div class="scroll"><table>${head(true)}<tbody>${near.map((r, i) => row(r, i, "near", false)).join("")}</tbody></table></div>`
+          : '<div class="empty">Ninguno casi coincide.</div>';
+        const db = openDrawer("Conciliar coincidencias");
+        db.innerHTML = `<div class="card"><div class="ch"><h3>Coinciden al céntimo</h3><span class="tag">${exact.length}</span></div>${exactHtml}</div>
+          <div class="card" style="margin-top:10px"><div class="ch"><h3>Casi coinciden</h3><span class="tag">${near.length}</span></div>${nearHtml}</div>
+          <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
+           <button class="btn primary" id="bkGo"${exact.length + near.length ? "" : " disabled"}>Conciliar las marcadas</button>
+           <span style="color:var(--muted);font-size:12.5px">Cada una se puede deshacer después en Conciliados.</span></div>`;
+        const go = $("#bkGo");
+        if (!go) return;
+        go.onclick = () => {
+          const picked = [...db.querySelectorAll("[data-bulk]:checked")].map((cb) => {
+            const [g, i] = cb.dataset.bulk.split(":");
+            return { group: g, r: (g === "exact" ? exact : near)[Number(i)] };
+          });
+          if (!picked.length) {
+            toast("⚠ No hay ninguna marcada");
+            return;
+          }
+          const reason = $("#bkReason") ? $("#bkReason").value : "";
+          const failed = [];
+          mutate(() => {
+            for (const { group, r } of picked) {
+              const m = r.movement;
+              const d = r.doc;
+              try {
+                const take = Math.min(d.outstandingCents, Math.abs(m.amountCents));
+                erp.matchMovementSplit(
+                  m.id,
+                  [
+                    d.kind === "invoice"
+                      ? { invoiceId: d.id, amountCents: take }
+                      : { billId: d.id, amountCents: take },
+                  ],
+                  "backoffice",
+                );
+                /* The cent a supplier rounded the other way, or the difference a
+                   person just explained: closed with its reason, never left as a
+                   few cents owed for ever. */
+                const left =
+                  d.kind === "invoice"
+                    ? erp.invoiceOutstandingCents(d.id)
+                    : erp.billOutstandingCents(d.id);
+                if (left > 0 && (group === "near" || left <= 1))
+                  erp.settleShortfall(
+                    d.kind === "invoice" ? "invoice" : "bill",
+                    d.id,
+                    group === "near" ? reason : "redondeo",
+                    "backoffice",
+                  );
+              } catch (e) {
+                failed.push((d.reference || d.id) + ": " + e.message);
+              }
+            }
+            closeDrawer();
+          });
+          /* Whole sentences, never assembled with a count: the translator
+             matches a toast as one string. The queue's own counter says how
+             many are left. */
+          toast(failed.length ? BK_SOME_FAILED : BK_DONE);
+        };
       }
       function transferCard(transfers) {
         if (!transfers.length) return "";

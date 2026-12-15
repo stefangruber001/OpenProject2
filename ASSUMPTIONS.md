@@ -13458,3 +13458,29 @@ dicen «datos reales» en vez de «datos inventados», y el consentimiento ya no
 llega a producción, como se acordó. LEGAL_REVIEW §17 recoge la decisión y las
 condiciones (sobre todo: desactivar «Help improve Claude»); `legally_verified`
 sigue en false porque no es una revisión jurídica.
+
+## S199 · Conciliar coincidencias de una vez (2026-12-14)
+
+El operador (14/12): «limpiar todo lo posible los movimientos que coinciden casi
+del todo con una factura». La conciliación proponía movimiento a movimiento;
+no había aceptación en bloque. **Decisiones:**
+
+- **Tarjeta «Coincidencias con facturas»** en Conciliación → «Buscar y
+  conciliar» abre la lista. Se calcula al abrirla (puntúa cada movimiento
+  abierto contra cada documento abierto), no en cada repintado de la cola.
+- **Sólo una factura, del proveedor o cliente que nombra el banco, sin rival y
+  que ningún otro movimiento reclame.** Una factura que quieren dos movimientos,
+  o dos facturas iguales para un movimiento, no son respuesta segura: se quedan
+  en la cola para una persona.
+- **«Coinciden al céntimo»** (±1 céntimo y la propuesta que el emparejador ya
+  ofrecería con un clic): vienen marcadas. Un céntimo de redondeo que queda se
+  cierra con el motivo «Redondeo».
+- **«Casi coinciden»**: el banco pagó un poco MENOS que la factura, como mucho
+  el 1 % del importe, entre 2 € y 10 €. Vienen sin marcar; quien las marca
+  elige el motivo de la diferencia (pronto pago, comisión bancaria, redondeo,
+  abono pendiente) y se da por cerrada con él (A2). Si el banco pagó MÁS, o
+  hacen falta varias facturas, no entra: es un caso para una persona.
+- Todo pasa por las mismas puertas que la conciliación de uno en uno
+  (`matchMovementSplit`, `settleShortfall`) y se deshace igual, en Conciliados.
+- No puedo hacerlo yo en producción (no tengo acceso a sus datos); la
+  herramienta lo deja en un clic tras revisar la lista.

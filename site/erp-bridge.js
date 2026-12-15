@@ -895,6 +895,62 @@
             }),
         );
       },
+      /**
+       * The movements that can be settled in bulk (operator, 14/12: «clean as
+       * much as possible the movements that match almost completely»).
+       *
+       * Only ONE document, from the counterparty the bank line names, with no
+       * rival and not claimed by another movement — a document two movements
+       * both want is nobody's safe answer. Two groups:
+       *   exact  the amounts agree to the cent (±1) and the matcher would offer
+       *          it as one click;
+       *   near   the movement paid a little LESS than the document owes (a
+       *          prompt-payment discount, a bank fee, rounding): at most 1 % of
+       *          the amount, between 2 € and 10 €. The difference is a question
+       *          for a person, so these come unticked with a reason to choose.
+       * A movement that paid MORE than the document, or needs several
+       * documents, stays in the queue for a person.
+       */
+      bulk: function (erp, from, to, accountId) {
+        if (!recon) return { exact: [], near: [] };
+        var rows = [];
+        erp.unreconciledMovements(from, to, accountId).forEach(function (m) {
+          if (m.matched) return;
+          var cands = erp.reconciliationCandidates(m.id);
+          var s = recon.suggest(erp.movementValue(m), cands);
+          if (!s.length) return;
+          var best = s[0];
+          if (best.combination || best.reasons.indexOf("counterpartyNamed") === -1) return;
+          var doc = cands.filter(function (c) {
+            return c.id === best.docIds[0];
+          })[0];
+          if (!doc || doc.credit) return;
+          var mv = Math.abs(m.amountCents);
+          var gap = doc.outstandingCents - mv;
+          var rivals = s.slice(1).filter(function (x) {
+            return (
+              !x.combination &&
+              x.reasons.indexOf("counterpartyNamed") !== -1 &&
+              Math.abs(x.differenceCents) <= Math.max(1, Math.abs(gap))
+            );
+          }).length;
+          rows.push({ movement: m, doc: doc, suggestion: best, gapCents: gap, rivals: rivals });
+        });
+        var claims = {};
+        rows.forEach(function (r) {
+          claims[r.doc.id] = (claims[r.doc.id] || 0) + 1;
+        });
+        var exact = [],
+          near = [];
+        rows.forEach(function (r) {
+          if (claims[r.doc.id] > 1 || r.rivals) return;
+          var mv = Math.abs(r.movement.amountCents);
+          var tol = Math.min(1000, Math.max(200, Math.round(mv / 100)));
+          if (Math.abs(r.gapCents) <= 1 && r.suggestion.autoAcceptable) exact.push(r);
+          else if (r.gapCents > 1 && r.gapCents <= tol) near.push(r);
+        });
+        return { exact: exact, near: near };
+      },
       /** The confidence at or above which the view may offer one-click accept. */
       autoAcceptScore: recon ? recon.config.autoAcceptScore : 1,
     },

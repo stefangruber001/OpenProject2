@@ -95,6 +95,7 @@ async function main() {
     testFinancials,
     testFirstRun,
     testBankAndCash,
+    testBulkReconcile,
     testContract,
     testSmallFixes,
     testRegisterExport,
@@ -8585,6 +8586,121 @@ async function makeAccount(pg, name, kind) {
   await pg.waitForTimeout(500);
   await pg.evaluate(() => go("banking"));
   await pg.waitForTimeout(600);
+}
+
+/* ── 14/12 · «Conciliar coincidencias»: every movement whose answer is one
+   invoice of the counterparty the bank names, reviewed and settled at once.
+   An exact one comes ticked, an almost one comes unticked with a reason for
+   the difference, and an ambiguous one (two equal invoices) is not offered. */
+async function testBulkReconcile(browser, base) {
+  const pg = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+  const errs = [];
+  attachConsole(pg, errs);
+  try {
+    await pg.goto(`${base}/erp.html#banking`, { waitUntil: "networkidle" });
+    await bootedShell(pg);
+    await pg.waitForTimeout(700);
+    await openTab(pg, "banking", "_reconcile");
+    const r = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      const sup = erp.addParty(
+        { name: "BULKPRUEBA SL", roles: ["supplier"], taxId: "B19954973" },
+        "e2e",
+      );
+      const bill = (number, baseCents) =>
+        erp.registerBill(
+          {
+            supplierId: sup.id,
+            number,
+            date: erp.today,
+            baseCents,
+            vatCents: 0,
+            vatBp: 0,
+            allocations: [{ overheadCategory: "office", kind: "other", amountCents: baseCents }],
+          },
+          "e2e",
+        );
+      const exactBill = bill("E2E-BULK-1", 12100);
+      const nearBill = bill("E2E-BULK-2", 10000);
+      bill("E2E-BULK-3", 5000);
+      bill("E2E-BULK-4", 5000);
+      const acc =
+        erp.state.bankAccounts.find((a) => a.kind !== "card") || erp.state.bankAccounts[0];
+      erp.importMovements(
+        acc.id,
+        [
+          {
+            accountingDate: erp.today,
+            concept: "BULKPRUEBA SL FRA E2E-BULK-1",
+            amountCents: -12100,
+          },
+          {
+            accountingDate: erp.today,
+            concept: "BULKPRUEBA SL FRA E2E-BULK-2",
+            amountCents: -9800,
+          },
+          { accountingDate: erp.today, concept: "BULKPRUEBA SL PAGO", amountCents: -5000 },
+        ],
+        "e2e",
+      );
+      bankAcc = "";
+      render();
+      await sleep(500);
+      const btn = document.getElementById("rcBulk");
+      if (!btn) return { card: false };
+      btn.click();
+      await sleep(600);
+      const rowsOf = (g) =>
+        [...document.querySelectorAll(`[data-bulk^="${g}:"]`)].map((cb) => ({
+          checked: cb.checked,
+          text: cb.closest("tr").textContent,
+        }));
+      const exact = rowsOf("exact").filter((x) => /E2E-BULK/.test(x.text));
+      const near = rowsOf("near").filter((x) => /E2E-BULK/.test(x.text));
+      // Tick only our almost-match, untick every other proposal: the check
+      // settles exactly what it built and nothing of the demo's.
+      document.querySelectorAll("[data-bulk]").forEach((cb) => {
+        const t = cb.closest("tr").textContent;
+        cb.checked = /E2E-BULK-1|E2E-BULK-2/.test(t);
+      });
+      document.getElementById("bkReason").value = "comisionBancaria";
+      document.getElementById("bkGo").click();
+      await sleep(600);
+      const wo = erp.state.bills.find((b) => b.id === nearBill.id).writeOffs || [];
+      return {
+        card: true,
+        exact: exact.map((x) => x.checked + ":" + (/E2E-BULK-1/.test(x.text) ? 1 : 0)).join(","),
+        near: near.map((x) => x.checked + ":" + (/E2E-BULK-2/.test(x.text) ? 2 : 0)).join(","),
+        ambiguousOffered: [...exact, ...near].some((x) => /E2E-BULK-[34]/.test(x.text)),
+        exactPaid: erp.billOutstandingCents(exactBill.id),
+        nearPaid: erp.billOutstandingCents(nearBill.id),
+        nearReason: wo.map((w) => w.reason + ":" + w.amountCents).join(","),
+        movesLeft: erp.state.movements.filter(
+          (m) => /BULKPRUEBA/.test(m.concept) && m.status === "unallocated",
+        ).length,
+      };
+    });
+    if (
+      r.card &&
+      r.exact === "true:1" &&
+      r.near === "false:2" &&
+      !r.ambiguousOffered &&
+      r.exactPaid === 0 &&
+      r.nearPaid === 0 &&
+      r.nearReason === "comisionBancaria:200" &&
+      r.movesLeft === 1
+    )
+      ok(
+        "bulk reconcile: the exact match comes ticked, the almost one unticked with a reason, the ambiguous one is left for a person",
+      );
+    else bad("bulk reconcile", JSON.stringify(r));
+    if (errs.length === 0) ok("bulk reconcile: no console errors");
+    else bad("bulk reconcile: no console errors", errs.slice(0, 3).join(" | "));
+  } catch (e) {
+    bad("bulk reconcile", String(e).slice(0, 200));
+  } finally {
+    await pg.close();
+  }
 }
 
 async function testBankAndCash(browser, base) {

@@ -6907,6 +6907,39 @@ window.CANEI_DICT = {
     ["IRPF %", "IRPF %"],
     ["Importe IRPF", "IRPF amount"],
     ["Cuota IVA", "VAT amount"],
+    // 14/12 · conciliar coincidencias de una vez.
+    ["Coincidencias con facturas", "Matches with invoices"],
+    ["Buscar y conciliar", "Find and reconcile"],
+    [
+      "Los movimientos que coinciden con una sola factura del proveedor o cliente que nombra el banco, para conciliarlos todos de una vez después de revisarlos.",
+      "Movements that match a single invoice from the supplier or customer the bank names, to reconcile them all at once after reviewing them.",
+    ],
+    ["Conciliar coincidencias", "Reconcile matches"],
+    ["Coinciden al céntimo", "Match to the cent"],
+    ["Casi coinciden", "Almost match"],
+    ["Movimiento", "Movement"],
+    ["Proveedor o cliente", "Supplier or customer"],
+    ["Motivo de la diferencia", "Reason for the difference"],
+    ["Conciliar las marcadas", "Reconcile the ticked ones"],
+    [
+      "Cada una se puede deshacer después en Conciliados.",
+      "Each one can be undone later in Reconciled.",
+    ],
+    [
+      "Ningún movimiento coincide al céntimo con una sola factura.",
+      "No movement matches a single invoice to the cent.",
+    ],
+    ["Ninguno casi coincide.", "None almost matches."],
+    [
+      "El banco pagó un poco menos de lo que dice la factura. Marque las que quiera cerrar y diga por qué: la diferencia se da por cerrada con ese motivo.",
+      "The bank paid a little less than the invoice says. Tick the ones you want to close and say why: the difference is closed with that reason.",
+    ],
+    ["⚠ No hay ninguna marcada", "⚠ None is ticked"],
+    ["Movimientos conciliados", "Movements reconciled"],
+    [
+      "⚠ Algunos movimientos no se han podido conciliar: siguen en la cola para revisarlos uno a uno",
+      "⚠ Some movements could not be reconciled: they stay in the queue to be reviewed one by one",
+    ],
     // 14/12 · una factura de proveedor con dos tipos de IVA.
     ["Desglose IVA", "VAT breakdown"],
     [

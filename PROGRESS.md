@@ -5199,3 +5199,11 @@ Deploy con release (run 49336646862): smoke, promote y verify en verde,
 «production is serving 9b15ebc». Sale todo lo de S185–S197 salvo el conector,
 que sigue sólo en dev (y con él la subida directa a pendientes). Rollback:
 restaurar esa copia, o Deploy de 0165b35 con release.
+
+## S198 · Conector en producción · S199 · Conciliar coincidencias
+
+- S198: el conector responde en todos los entornos (`CONNECTOR_DISABLED=1` lo
+  apaga); decisión del operador en LEGAL_REVIEW §17.
+- S199: «Coincidencias con facturas» en Conciliación: las que coinciden al
+  céntimo (marcadas) y las que casi (sin marcar, con motivo para la
+  diferencia), en un clic. Navegador: suite `testBulkReconcile`.

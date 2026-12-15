@@ -5400,6 +5400,29 @@ window.CANEI_DICT.ca = {
   "IRPF %": "IRPF %",
   "Importe IRPF": "Import IRPF",
   "Cuota IVA": "Quota IVA",
+  // 14/12 · conciliar coincidencias de una vez.
+  "Coincidencias con facturas": "Coincidències amb factures",
+  "Buscar y conciliar": "Cercar i conciliar",
+  "Los movimientos que coinciden con una sola factura del proveedor o cliente que nombra el banco, para conciliarlos todos de una vez después de revisarlos.":
+    "Els moviments que coincideixen amb una sola factura del proveïdor o client que anomena el banc, per conciliar-los tots alhora després de revisar-los.",
+  "Conciliar coincidencias": "Conciliar coincidències",
+  "Coinciden al céntimo": "Coincideixen al cèntim",
+  "Casi coinciden": "Gairebé coincideixen",
+  Movimiento: "Moviment",
+  "Proveedor o cliente": "Proveïdor o client",
+  "Motivo de la diferencia": "Motiu de la diferència",
+  "Conciliar las marcadas": "Conciliar les marcades",
+  "Cada una se puede deshacer después en Conciliados.":
+    "Cadascuna es pot desfer després a Conciliats.",
+  "Ningún movimiento coincide al céntimo con una sola factura.":
+    "Cap moviment no coincideix al cèntim amb una sola factura.",
+  "Ninguno casi coincide.": "Cap gairebé coincideix.",
+  "El banco pagó un poco menos de lo que dice la factura. Marque las que quiera cerrar y diga por qué: la diferencia se da por cerrada con ese motivo.":
+    "El banc va pagar una mica menys del que diu la factura. Marqueu les que vulgueu tancar i digueu per què: la diferència es dona per tancada amb aquest motiu.",
+  "⚠ No hay ninguna marcada": "⚠ No n'hi ha cap de marcada",
+  "Movimientos conciliados": "Moviments conciliats",
+  "⚠ Algunos movimientos no se han podido conciliar: siguen en la cola para revisarlos uno a uno":
+    "⚠ Alguns moviments no s'han pogut conciliar: continuen a la cua per revisar-los un per un",
   // 14/12 · una factura de proveedor con dos tipos de IVA.
   "Desglose IVA": "Desglossament IVA",
   "Factura con varios tipos de IVA: la base y el IVA no se corrigen aquí. Anule el registro y vuelva a registrarla si están mal.":
