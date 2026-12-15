@@ -143,10 +143,14 @@ async function mcp(token: string | null, body: unknown) {
 }
 
 describe("the Claude connector (dev-only feasibility)", () => {
-  it("answers 404 everywhere outside dev", async () => {
-    process.env.ERP_ENVIRONMENT = "";
+  it("answers 404 everywhere when switched off, and answers in production otherwise", async () => {
+    process.env.CONNECTOR_DISABLED = "1";
     expect((await register()).status).toBe(404);
     expect((await mcp("x", { jsonrpc: "2.0", id: 1, method: "ping" })).status).toBe(404);
+    delete process.env.CONNECTOR_DISABLED;
+    process.env.ERP_ENVIRONMENT = "";
+    expect((await register()).status).not.toBe(404);
+    expect((await mcp(null, { jsonrpc: "2.0", id: 1, method: "ping" })).status).toBe(401);
   });
 
   it("points an unsigned client at its sign-in", async () => {

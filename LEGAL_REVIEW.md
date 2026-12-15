@@ -502,8 +502,28 @@ answers, so the books carry nothing that might be wrong in a way nobody sees.
 
 ## 17. Reading supplier invoices with the user's own Claude (2026-12-12)
 
-`legally_verified: false`. The connector (`apps/web/lib/connector.ts`) answers
-only in the DEV environment, with invented data, until this is resolved.
+`legally_verified: false`.
+
+**Decision, 14/12/2026 — the operator signs off and switches it on in
+production** («The connector in production … Please do it»), after the full
+pilot on dev passed. This is the operator's business decision, recorded as
+such; it is not a lawyer's review, which is why the flag above stays false.
+The connector now answers in every environment; `CONNECTOR_DISABLED=1` on the
+server turns every connector path off again without a deploy. What the
+decision rests on, and what each user must do before connecting:
+
+1. **Turn OFF «Help improve Claude»** (Claude › Settings › Privacy) on every
+   account that uses the connector — Diorca's and the operator's. Under the
+   current consumer terms a chat may otherwise be used to train models and be
+   kept far longer than a deleted chat. This is the condition that matters most.
+2. **Delete each chat** once its batch is registered; Claude reminds them.
+3. **Sign in with a named ERP user** with write access. Shared-link sessions are
+   refused outside dev, so every write is attributable to a person («… · Claude»).
+4. Canei, as controller, is told that Anthropic processes these documents.
+
+Still open, for whenever the company wants it verified: whether consumer terms
+suffice for company data or a plan with Anthropic's data processing agreement
+(Team/Enterprise) is preferable, and the retention of deleted chats.
 
 When a person registers invoices through the ERP connector in Claude, the image
 of each invoice and what Claude says about it are **processed on Anthropic's

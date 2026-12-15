@@ -24,9 +24,13 @@ export const CONNECTOR_PERMISSION = "erp.write";
 export const MCP_PATH = "/api/mcp";
 export const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
-/** Dev only, for now. */
+/**
+ * On in every environment since 14/12/2026 — the operator's decision after
+ * the pilot on dev (LEGAL_REVIEW §17). `CONNECTOR_DISABLED=1` on a server is
+ * the off switch: every connector path answers 404 again, no deploy needed.
+ */
 export function connectorEnabled(): boolean {
-  return isDevEnvironment();
+  return process.env.CONNECTOR_DISABLED !== "1";
 }
 
 export function notFound(): Response {

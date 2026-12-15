@@ -13445,3 +13445,16 @@ podía registrar por ninguna vía. **Decisiones:**
   la prueba de «tipo que no existe» usa ahora 7 %.
 - **Los dos importes del ejemplo (54,51 y 6,90) son del chat de datos y están
   pendientes de confirmar con el PDF** antes de registrarla.
+
+## S198 · El conector de Claude, también en producción (2026-12-14)
+
+El operador (14/12), tras el piloto completo en dev: «The connector in
+production … Please do it». **Decisiones:** el conector responde en todos los
+entornos; `CONNECTOR_DISABLED=1` en el servidor lo apaga sin desplegar (lo más
+reversible). Fuera de dev sólo usuarios con nombre y permiso de escritura (el
+enlace compartido se rechaza). En producción las instrucciones del servidor
+dicen «datos reales» en vez de «datos inventados», y el consentimiento ya no dice
+«en pruebas». Con el conector, la subida directa a pendientes (S188) también
+llega a producción, como se acordó. LEGAL_REVIEW §17 recoge la decisión y las
+condiciones (sobre todo: desactivar «Help improve Claude»); `legally_verified`
+sigue en false porque no es una revisión jurídica.
