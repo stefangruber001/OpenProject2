@@ -6907,6 +6907,43 @@ window.CANEI_DICT = {
     ["IRPF %", "IRPF %"],
     ["Importe IRPF", "IRPF amount"],
     ["Cuota IVA", "VAT amount"],
+    // 15/12 · un cargo y su devolución.
+    ["Cargo y su devolución", "Charge and its refund"],
+    ["Cargo devuelto", "Refunded charge"],
+    ["¿Es un cargo devuelto?", "Is it a refunded charge?"],
+    ["Marcar como cargo devuelto", "Mark as refunded charge"],
+    ["Cargo y devolución emparejados", "Charge and refund paired"],
+    [
+      "Hay un movimiento del mismo importe con el signo contrario. Si uno devuelve el otro, se emparejan: no necesitan factura y no cuentan como gasto ni ingreso.",
+      "There is a movement of the same amount with the opposite sign. If one refunds the other, they are paired: they need no invoice and count as neither expense nor income.",
+    ],
+    ["Cargos devueltos", "Refunded charges"],
+    ["Liquidaciones de tarjeta", "Card settlements"],
+    [
+      "Y los cargos devueltos y los cargos mensuales de tarjeta.",
+      "And refunded charges and monthly card charges.",
+    ],
+    [
+      "El cargo mensual de una tarjeta: las cuatro últimas cifras dicen qué tarjeta paga. No es un gasto (los gastos son las compras de la tarjeta), así que no cuenta dos veces.",
+      "A card's monthly charge: the last four digits say which card it pays. It is not an expense (the expenses are the card's purchases), so it does not count twice.",
+    ],
+    [
+      "Ningún cargo de tarjeta con una tarjeta clara. Ponga las cuatro últimas cifras en el nombre de la cuenta de tarjeta, o identifique uno a mano: los siguientes de esa tarjeta se proponen solos.",
+      "No card charge with a clear card. Put the last four digits in the card account's name, or identify one by hand: the next ones for that card are proposed on their own.",
+    ],
+    ["Cargo", "Charge"],
+    ["Devolución", "Refund"],
+    [
+      "Un cargo y su devolución: mismo importe, signo contrario, el mismo concepto. Se emparejan sin factura y no cuentan como gasto ni ingreso.",
+      "A charge and its refund: same amount, opposite sign, the same concept. They are paired without an invoice and count as neither expense nor income.",
+    ],
+    ["Ningún cargo devuelto.", "No refunded charge."],
+    // 15/12 · facturas pagadas sin movimiento, candidatas igual.
+    ["pagada sin movimiento", "paid without a movement"],
+    [
+      "Conciliarla sustituye ese pago por este movimiento",
+      "Reconciling it replaces that payment with this movement",
+    ],
     // 15/12 · conciliación: como la última vez.
     ["Como la última vez", "Like last time"],
     ["Sin factura", "No invoice"],

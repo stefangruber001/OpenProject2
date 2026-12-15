@@ -2368,8 +2368,12 @@ var ErpFactory = (() => {
   function referenceQuoted(movementText, reference) {
     if (!reference) return false;
     const ref = normalise(reference);
-    if (ref.length < 4) return false;
+    if (ref.length < 4) return shortNumberQuoted(movementText, ref);
     return normalise(movementText).includes(ref);
+  }
+  function shortNumberQuoted(movementText, ref) {
+    if (!/^[0-9]{3}$/.test(ref)) return false;
+    return String(movementText ?? "").toUpperCase().split(/[^A-Z0-9]+/).includes(ref);
   }
   function counterpartyNamed(movementText, counterparty) {
     if (!counterparty) return false;

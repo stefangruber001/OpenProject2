@@ -10268,6 +10268,30 @@
       return m;
     }
     /**
+     * A declared withdrawal that still stands. Undoing the line («Deshacer»)
+     * returns it to the queue, and a line in the queue is not a withdrawal any
+     * more — even if an older build left the flag behind on it (15/12: Factura
+     * 77 sat in «Efectivo pendiente» and in the queue at the same time).
+     */
+    isCashWithdrawal(m) {
+      return !!(
+        m &&
+        m.cashWithdrawal &&
+        m.status !== "unallocated" &&
+        m.class === "internalTransfer"
+      );
+    }
+    /** A line back in the queue drops cash flags an older undo left on it. */
+    _shedStaleCash(m) {
+      if (m.status !== "unallocated") return;
+      delete m.cashWithdrawal;
+      delete m.cashReturn;
+    }
+    /** A deposit tied to a withdrawal, under the same rule. */
+    _isCashReturn(x) {
+      return !!(x && x.cashReturn && x.status !== "unallocated");
+    }
+    /**
      * What is still unexplained about a withdrawal.
      *
      * Three ways money leaves a withdrawal and they are added, not chosen
@@ -10284,7 +10308,9 @@
         cents(d.amountCents),
       );
       const returnedCents = sum(
-        this.state.movements.filter((x) => x.cashReturn && x.cashReturn.withdrawalId === movId),
+        this.state.movements.filter(
+          (x) => this._isCashReturn(x) && x.cashReturn.withdrawalId === movId,
+        ),
         (x) => Math.abs(cents(x.amountCents)),
       );
       return {
@@ -10315,8 +10341,8 @@
       if (d.id === w.id) throw new Error("A withdrawal cannot return to itself");
       if (d.amountCents <= 0)
         throw new Error("The return puts money back — pick the line that enters the bank");
-      if (!w.cashWithdrawal) throw new Error("That movement is not a cash withdrawal");
-      if (d.cashReturn && d.cashReturn.withdrawalId !== withdrawalMovId)
+      if (!this.isCashWithdrawal(w)) throw new Error("That movement is not a cash withdrawal");
+      if (this._isCashReturn(d) && d.cashReturn.withdrawalId !== withdrawalMovId)
         throw new Error("That deposit is already the return of another withdrawal");
       const st = this.cashWithdrawalState(withdrawalMovId);
       if (cents(d.amountCents) > st.outstandingCents + 1)
@@ -10351,7 +10377,7 @@
      */
     cashWithdrawals(quarter) {
       return this.state.movements
-        .filter((m) => m.cashWithdrawal && quarterOf(m.accountingDate) === quarter)
+        .filter((m) => this.isCashWithdrawal(m) && quarterOf(m.accountingDate) === quarter)
         .map((m) => ({ ...m, cash: this.cashWithdrawalState(m.id) }));
     }
     /**
@@ -10373,7 +10399,7 @@
      */
     openCashWithdrawals(accountId) {
       return this.state.movements
-        .filter((m) => m.cashWithdrawal && (!accountId || m.accountId === accountId))
+        .filter((m) => this.isCashWithdrawal(m) && (!accountId || m.accountId === accountId))
         .map((m) => ({ ...m, cash: this.cashWithdrawalState(m.id) }))
         .filter((m) => m.cash.outstandingCents > 0)
         .sort((a, b) => String(b.accountingDate).localeCompare(String(a.accountingDate)));
@@ -10418,6 +10444,102 @@
       }
       this._log(user, "markInternalTransfer", a.id + " ↔ " + b.id);
       return { out: a, in: b };
+    }
+    /* ============ A CHARGE AND ITS REFUND (operator, 15/12) ============
+       A supplier debits the account by mistake and gives the money back: two
+       bank lines, −302,50 and +302,50, and no invoice behind either. Not a
+       transfer between own accounts (`markInternalTransfer` already refuses
+       a same-account pair and names it «un pago y su devolución»), and not two
+       expenses without a document. One event in two halves: held as a PAIR,
+       explained by each other, out of the profit and loss, undone together. */
+    _openMovement(m) {
+      return (
+        m.status === "unallocated" &&
+        !m.matched &&
+        !m.unbacked &&
+        !m.excludedFromPL &&
+        !m.transferPair &&
+        !m.reversalPair &&
+        !(m.allocations || []).length
+      );
+    }
+    _conceptWords(m) {
+      return new Set(
+        String((m.concept || "") + " " + (m.merchantText || "") + " " + (m.counterparty || ""))
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toUpperCase()
+          .replace(/[^A-Z]+/g, " ")
+          .split(" ")
+          .filter((w) => w.length > 3),
+      );
+    }
+    /** The open lines that could be this one's refund (or the charge it refunds). */
+    reversalCandidates(movId) {
+      const m = this.state.movements.find((x) => x.id === movId);
+      if (!m) throw new Error("Movement not found");
+      if (!this._openMovement(m)) return [];
+      const mine = this._conceptWords(m);
+      return this.state.movements
+        .filter(
+          (o) =>
+            o.id !== m.id &&
+            this._openMovement(o) &&
+            o.amountCents === -m.amountCents &&
+            Math.abs(daysBetween(o.accountingDate, m.accountingDate)) <= 60,
+        )
+        .map((o) => ({
+          movement: o,
+          sharedWords: [...this._conceptWords(o)].filter((w) => mine.has(w)).length,
+          daysApart: Math.abs(daysBetween(o.accountingDate, m.accountingDate)),
+        }))
+        .sort((a, b) => b.sharedWords - a.sharedWords || a.daysApart - b.daysApart);
+    }
+    markReversal(movId, otherMovId, user) {
+      const a = this.state.movements.find((x) => x.id === movId);
+      const b = this.state.movements.find((x) => x.id === otherMovId);
+      if (!a || !b) throw new Error("Movement not found");
+      if (a.id === b.id) throw new Error("Un movimiento no puede ser su propia devolución");
+      if (a.amountCents !== -b.amountCents)
+        throw new Error("Un cargo y su devolución tienen el mismo importe con signo contrario");
+      for (const m of [a, b])
+        if (!this._openMovement(m))
+          throw new Error("Ese movimiento ya está explicado: deshazlo antes de emparejarlo");
+      for (const m of [a, b])
+        if (this.bankPeriodClosed(m.accountingDate))
+          throw new Error("El periodo está cerrado — reábrelo antes de tocarlo");
+      for (const [m, other] of [
+        [a, b],
+        [b, a],
+      ]) {
+        m.reversalPair = {
+          withMovementId: other.id,
+          at: this.state.today,
+          by: user || "backoffice",
+        };
+        m.excludedFromPL = true;
+        m.status = "allocated";
+      }
+      this._log(user, "markReversal", a.id + " ↔ " + b.id);
+      return [a, b];
+    }
+    unmarkReversal(movId, user) {
+      const m = this.state.movements.find((x) => x.id === movId);
+      if (!m) throw new Error("Movement not found");
+      const other = m.reversalPair
+        ? this.state.movements.find((x) => x.id === m.reversalPair.withMovementId)
+        : null;
+      const legs = other ? [m, other] : [m];
+      for (const leg of legs)
+        if (this.bankPeriodClosed(leg.accountingDate))
+          throw new Error("El periodo está cerrado — reábrelo antes de deshacer");
+      for (const leg of legs) {
+        leg.reversalPair = null;
+        leg.excludedFromPL = false;
+        leg.status = "unallocated";
+      }
+      this._log(user, "unmarkReversal", legs.map((x) => x.id).join(" ↔ "));
+      return legs;
     }
     /** Undo it — on BOTH legs, whichever one the person pressed. */
     unmarkInternalTransfer(movId, user) {
@@ -10472,6 +10594,10 @@
         const other = this.state.movements.find((x) => x.id === m.transferPair.withMovementId);
         const acc = other && this.state.bankAccounts.find((a) => a.id === other.accountId);
         return { how: "internalTransfer", detail: (acc && acc.name) || "", undoable: true };
+      }
+      if (m.reversalPair) {
+        const other = this.state.movements.find((x) => x.id === m.reversalPair.withMovementId);
+        return { how: "reversal", detail: (other && other.accountingDate) || "", undoable: true };
       }
       if (m.class === "internalTransfer")
         return { how: "internalTransfer", detail: "", undoable: true };
@@ -10539,8 +10665,22 @@
       const e = this.movementExplanation(m);
       if (!e) throw new Error("Ese movimiento no tiene nada que deshacer");
       if (!e.undoable) throw new Error("Sólo lo cierra el periodo: reábrelo para poder tocarlo");
+      /* Undoing a withdrawal undoes the withdrawal, not only its class: the
+         flag goes, and so does every deposit tied to it as its return (they go
+         back to the queue too). Undoing a return unties it from its withdrawal. */
+      if (m.cashWithdrawal) {
+        for (const x of this.state.movements.filter(
+          (y) => y.cashReturn && y.cashReturn.withdrawalId === m.id,
+        )) {
+          if (this._isCashReturn(x)) this.clearCashReturn(x.id, user);
+          else delete x.cashReturn;
+        }
+        delete m.cashWithdrawal;
+      }
+      if (m.cashReturn) delete m.cashReturn;
       if (e.how === "internalTransfer" && m.transferPair)
         return this.unmarkInternalTransfer(movId, user);
+      if (e.how === "reversal") return this.unmarkReversal(movId, user);
       if (e.how === "matched") return this.unmatchMovement(movId, user);
       /* Everything else is a flag or a classification this layer set, and the
          way back is to clear ALL of it — not to call unmatch, which would
@@ -11265,6 +11405,7 @@
       // BNK-03
       const m = this.state.movements.find((x) => x.id === movId);
       if (!LISTS.movementClasses.includes(klass)) throw new Error("Unknown movement class");
+      this._shedStaleCash(m);
       m.class = klass;
       m.status = "allocated";
       if (klass === "internalTransfer") m.excludedFromPL = true; // must not distort income/expense
@@ -11290,10 +11431,24 @@
      * written. Over-allocation is caught downstream by payBills /
      * recordCollection, which now refuse to pay a document more than it owes.
      */
+    /** Payments of this bill recorded with no bank line, that settle it alone. */
+    _handPaymentsOf(billId) {
+      return this._billPayments(billId).filter(
+        (p) => !p.movementId && (p.billAllocations || []).every((a) => a.billId === billId),
+      );
+    }
     matchMovementSplit(movId, splits, user) {
       const m = this.state.movements.find((x) => x.id === movId);
       if (!m) throw new Error("Movement not found");
+      this._shedStaleCash(m);
       const list = (splits || []).filter((s) => s && s.amountCents);
+      /* The bank line replaces a payment recorded by hand: when a bill would
+         be paid past what it owes, its hand payments (no bank line, this bill
+         only) are voided first, so the invoice ends paid once — by the bank. */
+      for (const sp of list.filter((x) => x.billId)) {
+        if (this.billOutstandingCents(sp.billId) >= cents(sp.amountCents)) continue;
+        for (const p of this._handPaymentsOf(sp.billId)) this.voidPayment(p.id, user);
+      }
       if (!list.length) throw new Error("Indica qué documentos explica el movimiento");
       const total = sum(list, (s) => cents(s.amountCents));
       const movTotal = Math.abs(cents(m.amountCents));
@@ -11489,7 +11644,23 @@
       });
       if (m.amountCents < 0) {
         for (const b of this.state.bills) {
-          const open = this.billOutstandingCents(b.id);
+          let open = this.billOutstandingCents(b.id);
+          /* PAID BY HAND IS STILL A CANDIDATE (operator, 15/12: two Mir
+             invoices «Pagada», two bank lines, and the second line found
+             nothing). A payment recorded with no bank line behind it says the
+             money went, not where from; the bank line that DID take it must
+             still be able to find its invoice. Offered for what the hand
+             payment covers, and flagged, so a person sees what accepting it
+             replaces. Only a payment that settles this invoice alone — one
+             that also paid others is not this question. */
+          const hand = this._handPaymentsOf(b.id);
+          const handCents = sum(hand, (p) =>
+            sum(
+              p.billAllocations.filter((a) => a.billId === b.id),
+              (a) => a.amountCents,
+            ),
+          );
+          if (handCents > 0) open += handCents;
           if (open === 0) continue;
           if (open < 0) {
             out.push(credit(b, open, "out"));
@@ -11504,6 +11675,7 @@
             date: b.date,
             reference: b.number,
             counterparty: this.party(b.supplierId).name,
+            ...(handCents > 0 ? { paidByHand: true } : {}),
           });
         }
       } else {

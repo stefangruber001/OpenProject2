@@ -93,6 +93,22 @@ describe("suggesting matches", () => {
     expect(s[0]!.reasons).not.toContain("referenceQuoted");
   });
 
+  it("reads a three-digit document number quoted as a word of its own", () => {
+    const quoted = suggestMatches(
+      mv({ id: "m1", amountCents: -100430, text: "FACTURA 005 TRANSFERENCIAS FACTURA 005" }),
+      [doc({ id: "d1", amountCents: 100430, direction: "out", reference: "005" })],
+      cfg(),
+    );
+    expect(quoted[0]!.reasons).toContain("referenceQuoted");
+    const inside = suggestMatches(
+      mv({ id: "m1", amountCents: -100430, text: "PAGO 1005 TRANSFERENCIA" }),
+      [doc({ id: "d1", amountCents: 100430, direction: "out", reference: "005" })],
+      cfg(),
+    );
+    // Part of a longer number is not the number.
+    expect(inside[0]!.reasons).not.toContain("referenceQuoted");
+  });
+
   it("recognises a counterparty through a truncated statement line", () => {
     const s = suggestMatches(
       mv({ id: "m1", amountCents: -50000, text: "PAGO MATERIALES VALL" }),

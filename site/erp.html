@@ -14803,7 +14803,8 @@
       const BULK_CARD = `<div class="card"><div class="ch"><h3>Coincidencias con facturas</h3><span style="flex:1"></span>
          <button class="btn sm primary" id="rcBulk">Buscar y conciliar</button></div>
          <div class="daylist" style="padding:8px 14px"><div class="it" style="color:var(--muted)">Los movimientos que coinciden con una sola factura del proveedor o cliente que nombra el banco, para conciliarlos todos de una vez después de revisarlos.</div>
-         <div class="it" style="color:var(--muted)">Y los gastos que ya se clasificaron igual otras veces (comidas, combustible, comisiones…), para clasificarlos igual.</div></div></div>`;
+         <div class="it" style="color:var(--muted)">Y los gastos que ya se clasificaron igual otras veces (comidas, combustible, comisiones…), para clasificarlos igual.</div>
+         <div class="it" style="color:var(--muted)">Y los cargos devueltos y los cargos mensuales de tarjeta.</div></div></div>`;
       const BK_DONE = "Movimientos conciliados";
       const BK_SOME_FAILED =
         "⚠ Algunos movimientos no se han podido conciliar: siguen en la cola para revisarlos uno a uno";
@@ -14811,6 +14812,28 @@
         const R = reconApi();
         const { exact, near } = R.bulk(erp, from, to, bankAcc);
         const learned = R.learned ? R.learned(erp, from, to, bankAcc) : [];
+        const cardRuns = R.cards ? R.cards(erp, from, to, bankAcc) : [];
+        /* Charges and their refunds: a pair only when each is the other's ONE
+           answer and their concepts share a word — two equal debits from the
+           same supplier and one refund is a question for a person. */
+        const sure = (id) => {
+          try {
+            return erp.reversalCandidates(id).filter((c) => c.sharedWords > 0);
+          } catch (e) {
+            return [];
+          }
+        };
+        const reversals = erp
+          .unreconciledMovements(from, to, bankAcc)
+          .filter((m) => m.amountCents < 0)
+          .map((m) => ({ m, c: sure(m.id) }))
+          .filter(
+            ({ m, c }) =>
+              c.length === 1 &&
+              sure(c[0].movement.id).length === 1 &&
+              sure(c[0].movement.id)[0].movement.id === m.id,
+          )
+          .map(({ m, c }) => ({ out: m, back: c[0].movement }));
         const reasons = erp.listActive("settlementReasons");
         const unbackedLabel = (code) =>
           (erp.listActive("unbackedReasons").find((x) => x.code === code) || {}).es || code;
@@ -14858,12 +14881,38 @@
           ? `<div class="daylist" style="padding:8px 12px"><div class="it" style="color:var(--muted)">Gastos con el mismo concepto que ya se clasificaron igual al menos dos veces. Se proponen otra vez igual; desmarque los que no lo sean.</div></div>
              <div class="scroll"><table><thead><tr><th></th><th>Fecha</th><th>Concepto</th><th class="num">Movimiento</th><th>Gasto general</th><th>Sin factura</th><th class="num">Veces</th></tr></thead><tbody>${learnedRows}</tbody></table></div>`
           : '<div class="empty">Ningún gasto se repite con una clasificación clara todavía.</div>';
+        const revRows = reversals
+          .map(
+            (r, i) => `<tr><td><input type="checkbox" data-bulk="rev:${i}" checked></td>
+            <td>${fmtD(r.out.accountingDate)}</td><td>${esc(r.out.concept || r.out.merchantText || "")}</td>
+            <td class="num" translate="no">${eur(r.out.amountCents)}</td>
+            <td>${fmtD(r.back.accountingDate)}</td><td class="num" translate="no">${eur(r.back.amountCents)}</td></tr>`,
+          )
+          .join("");
+        const revHtml = reversals.length
+          ? `<div class="daylist" style="padding:8px 12px"><div class="it" style="color:var(--muted)">Un cargo y su devolución: mismo importe, signo contrario, el mismo concepto. Se emparejan sin factura y no cuentan como gasto ni ingreso.</div></div>
+             <div class="scroll"><table><thead><tr><th></th><th>Fecha</th><th>Concepto</th><th class="num">Cargo</th><th>Devolución</th><th class="num">Importe</th></tr></thead><tbody>${revRows}</tbody></table></div>`
+          : '<div class="empty">Ningún cargo devuelto.</div>';
+        const cardRows = cardRuns
+          .map(
+            (r, i) => `<tr><td><input type="checkbox" data-bulk="card:${i}" checked></td>
+            <td>${fmtD(r.movement.accountingDate)}</td><td>${esc(r.movement.concept || r.movement.merchantText || "")}</td>
+            <td class="num" translate="no">${eur(r.movement.amountCents)}</td>
+            <td>${esc(r.card.name || "")}</td></tr>`,
+          )
+          .join("");
+        const cardHtml = cardRuns.length
+          ? `<div class="daylist" style="padding:8px 12px"><div class="it" style="color:var(--muted)">El cargo mensual de una tarjeta: las cuatro últimas cifras dicen qué tarjeta paga. No es un gasto (los gastos son las compras de la tarjeta), así que no cuenta dos veces.</div></div>
+             <div class="scroll"><table><thead><tr><th></th><th>Fecha</th><th>Concepto</th><th class="num">Movimiento</th><th>Tarjeta</th></tr></thead><tbody>${cardRows}</tbody></table></div>`
+          : '<div class="empty">Ningún cargo de tarjeta con una tarjeta clara. Ponga las cuatro últimas cifras en el nombre de la cuenta de tarjeta, o identifique uno a mano: los siguientes de esa tarjeta se proponen solos.</div>';
         const db = openDrawer("Conciliar coincidencias");
         db.innerHTML = `<div class="card"><div class="ch"><h3>Coinciden al céntimo</h3><span class="tag">${exact.length}</span></div>${exactHtml}</div>
           <div class="card" style="margin-top:10px"><div class="ch"><h3>Casi coinciden</h3><span class="tag">${near.length}</span></div>${nearHtml}</div>
           <div class="card" style="margin-top:10px"><div class="ch"><h3>Como la última vez</h3><span class="tag">${learned.length}</span></div>${learnedHtml}</div>
+          <div class="card" style="margin-top:10px"><div class="ch"><h3>Cargos devueltos</h3><span class="tag">${reversals.length}</span></div>${revHtml}</div>
+          <div class="card" style="margin-top:10px"><div class="ch"><h3>Liquidaciones de tarjeta</h3><span class="tag">${cardRuns.length}</span></div>${cardHtml}</div>
           <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
-           <button class="btn primary" id="bkGo"${exact.length + near.length + learned.length ? "" : " disabled"}>Conciliar las marcadas</button>
+           <button class="btn primary" id="bkGo"${exact.length + near.length + learned.length + reversals.length + cardRuns.length ? "" : " disabled"}>Conciliar las marcadas</button>
            <span style="color:var(--muted);font-size:12.5px">Cada una se puede deshacer después en Conciliados.</span></div>`;
         const go = $("#bkGo");
         if (!go) return;
@@ -14872,7 +14921,7 @@
             const [g, i] = cb.dataset.bulk.split(":");
             return {
               group: g,
-              r: (g === "exact" ? exact : g === "near" ? near : learned)[Number(i)],
+              r: { exact, near, rev: reversals, card: cardRuns, learned }[g][Number(i)],
             };
           });
           if (!picked.length) {
@@ -14885,6 +14934,22 @@
             for (const { group, r } of picked) {
               const m = r.movement;
               const d = r.doc;
+              if (group === "card") {
+                try {
+                  erp.markCardSettlement(m.id, r.card.id, "backoffice");
+                } catch (e) {
+                  failed.push((m.concept || m.id) + ": " + e.message);
+                }
+                continue;
+              }
+              if (group === "rev") {
+                try {
+                  erp.markReversal(r.out.id, r.back.id, "backoffice");
+                } catch (e) {
+                  failed.push((r.out.concept || r.out.id) + ": " + e.message);
+                }
+                continue;
+              }
               if (group === "learned") {
                 try {
                   erp.splitMovement(
@@ -14992,6 +15057,7 @@
         receipted: "Con justificante",
         cardSettlement: "Liquidación de tarjeta",
         internalTransfer: "Traspaso interno",
+        reversal: "Cargo y su devolución",
         classified: "Clasificado",
         closedPeriod: "En un periodo cerrado",
       };
@@ -15137,7 +15203,44 @@
       /* The documents ticked for ONE movement, so a search or a re-render
          keeps them and opening another movement starts clean. */
       let rcDocSel = { mov: null, ids: [] };
+      /* A CHARGE AND ITS REFUND (operator, 15/12): the opposite line of the
+         same amount, within 60 days, best first by the words the two concepts
+         share. Marking pairs them — no invoice, out of the results, undone
+         together in Conciliados. */
+      function reversalCard(m) {
+        let cands = [];
+        try {
+          cands = erp.reversalCandidates(m.id).slice(0, 3);
+        } catch (e) {
+          cands = [];
+        }
+        if (!cands.length) return "";
+        const rows = cands
+          .map(
+            (
+              c,
+            ) => `<div class="it"><span style="color:var(--muted)">${fmtD(c.movement.accountingDate)}</span>
+              <span style="flex:1">${esc(c.movement.concept || c.movement.merchantText || "")}</span>
+              <b translate="no">${eur(c.movement.amountCents)}</b>
+              <button class="btn sm${c.sharedWords ? " primary" : ""}" data-reversal="${esc(c.movement.id)}">Marcar como cargo devuelto</button></div>`,
+          )
+          .join("");
+        return `<div class="card" style="margin:0 0 12px"><div class="ch"><h3>¿Es un cargo devuelto?</h3></div>
+          <div class="daylist" style="padding:8px 14px"><div class="it" style="color:var(--muted)">Hay un movimiento del mismo importe con el signo contrario. Si uno devuelve el otro, se emparejan: no necesitan factura y no cuentan como gasto ni ingreso.</div>${rows}</div></div>`;
+      }
+      document.addEventListener("click", (e) => {
+        const b = e.target.closest && e.target.closest("[data-reversal]");
+        if (!b || !rcReversalFor) return;
+        e.preventDefault();
+        const from = rcReversalFor;
+        mutate(() => {
+          erp.markReversal(from, b.dataset.reversal, "backoffice");
+          closeDrawer();
+        }, "Cargo y devolución emparejados");
+      });
+      let rcReversalFor = null;
       function matchDrawer(movId) {
+        rcReversalFor = movId;
         const m = erp.state.movements.find((x) => x.id === movId);
         if (!m) return;
         if (rcDocSel.mov !== movId) rcDocSel = { mov: movId, ids: [] };
@@ -15181,6 +15284,10 @@
           return c.credit ? "Abono recibido" : "Recibida";
         };
         const candPill = (c) => (c.credit ? "y" : c.direction === "in" ? "g" : "b");
+        /* An invoice marked paid with no bank line behind it: conciliating it
+           replaces that payment with this movement. */
+        const HAND_PAID_PILL =
+          ' <span class="pill y" title="Conciliarla sustituye ese pago por este movimiento">pagada sin movimiento</span>';
         const selDocs = rcDocSel.ids
           .map((id) => candidates.find((c) => c.id === id))
           .filter(Boolean);
@@ -15229,6 +15336,7 @@
              <b style="color:${m.amountCents < 0 ? "var(--danger)" : "var(--greenDeep)"}">${eur(m.amountCents)}</b></div>
          </div></div>
          ${closed ? '<div class="it" style="color:var(--danger);margin-bottom:10px">El periodo está cerrado. Reábrelo para conciliar.</div>' : ""}
+         ${closed ? "" : reversalCard(m)}
 
          <div class="card" style="margin:0 0 12px"><div class="ch"><h3>Propuestas</h3><span class="tag">${suggestions.length + cardProps.length}</span></div>
           <div style="padding:11px 14px">
@@ -15271,7 +15379,7 @@
                .map(
                  (c) => `<div class="it">
               ${closed ? "" : `<input type="checkbox" data-docsel="${c.id}"${rcDocSel.ids.includes(c.id) ? " checked" : ""} title="Marcar para conciliar varios documentos juntos">`}
-              <span class="pill ${candPill(c)}">${candKind(c)}</span>
+              <span class="pill ${candPill(c)}">${candKind(c)}</span>${c.paidByHand ? HAND_PAID_PILL : ""}
               <span style="flex:1">${esc(c.reference)} · ${esc(c.counterparty)}
                 ${candDistance(c)}</span>
               <b>${eur(c.outstandingCents)}</b>
@@ -15300,12 +15408,17 @@
              <optgroup label="Gastos generales">${Object.entries(OVERHEAD_LABEL)
                .map(([k, l]) => `<option value="o:${k}">${esc(l)}</option>`)
                .join("")}</optgroup>
+             <optgroup label="Otros">${["salary", "tax", "financial"]
+               .map((k) => `<option value="k:${k}">${esc(MOVEMENT_CLASS_LABEL[k])}</option>`)
+               .join("")}</optgroup>
              ${cardSettleGroup(m)}
              ${cashGroup(m)}
            </select>
            <button class="btn sm" id="rcDestGo">Identificar</button>
            <span style="width:10px"></span>
-           <select class="inline" id="rcClass">${["overhead", "tax", "salary", "financial", "internalTransfer"].map((c) => `<option value="${c}">${{ overhead: "Gasto general", tax: "Impuestos", salary: "Nóminas", financial: "Financiero", internalTransfer: "Traspaso interno" }[c]}</option>`).join("")}</select>
+           <select class="inline" id="rcClass">${Object.entries(MOVEMENT_CLASS_LABEL)
+             .map(([c, l]) => `<option value="${c}">${esc(l)}</option>`)
+             .join("")}</select>
            <button class="btn sm" id="rcClassify">Clasificar</button>
            <button class="btn sm" id="rcAttach">📎 Justificante</button>
            <span style="flex:1"></span>
@@ -15446,7 +15559,10 @@
             const val = dest.value;
             if (!val) return;
             mutate(() => {
-              if (val.startsWith("c:")) {
+              reopenForNewAnswer(m);
+              if (val.startsWith("k:")) {
+                erp.classifyMovement(m.id, val.slice(2), "backoffice");
+              } else if (val.startsWith("c:")) {
                 erp.markCardSettlement(m.id, val.slice(2), "backoffice");
               } else if (val === "w:") {
                 /* The withdrawal is declared, not explained. What it bought is
@@ -15479,6 +15595,7 @@
         if (classify)
           classify.onclick = () =>
             mutate(() => {
+              reopenForNewAnswer(m);
               erp.classifyMovement(m.id, $("#rcClass").value, "backoffice");
               closeDrawer();
             }, "Movimiento clasificado");
@@ -23628,10 +23745,10 @@
                ordinary, and a screen that treats it as a fault teaches people to
                make the number up. */
       function cashWithdrawalCard(m) {
-        if (!m.cashWithdrawal) return "";
+        if (!erp.isCashWithdrawal(m)) return "";
         const c = erp.cashWithdrawalState(m.id);
         const back = erp.state.movements.filter(
-          (x) => x.cashReturn && x.cashReturn.withdrawalId === m.id,
+          (x) => x.cashReturn && x.status !== "unallocated" && x.cashReturn.withdrawalId === m.id,
         );
         return `<div class="card" style="margin:0"><div class="ch"><h3>Reintegro de efectivo</h3>
            <span class="tag">${c.outstandingCents > 0 ? "queda por justificar" : "todo justificado"}</span></div>
@@ -23649,15 +23766,37 @@
             <b style="color:${c.outstandingCents > 0 ? "var(--amber)" : "var(--greenDeep)"}">${eur(c.outstandingCents)}</b></div>
           </div></div>`;
       }
+      /* What a movement IS when it is neither an invoice nor a general expense
+         (operator, 15/12: «how can I identify it as Nómina?»). One list, used by
+         the «Identificar como…» picker and by «Clasificar». */
+      const MOVEMENT_CLASS_LABEL = {
+        overhead: "Gasto general",
+        tax: "Impuestos",
+        salary: "Nóminas",
+        financial: "Financiero",
+        internalTransfer: "Traspaso interno",
+      };
+      /**
+       * A line opened from Conciliados already has an answer. Giving it a new
+       * one REPLACES the old: the old is undone first, inside the same change,
+       * so a payroll classified on top of «Otros gastos generales» does not
+       * keep the old label (it did, and it looked like nothing happened).
+       */
+      function reopenForNewAnswer(m) {
+        const e = erp.movementExplanation(m);
+        if (e && e.undoable && e.how !== "closedPeriod") erp.unexplainMovement(m.id, "backoffice");
+      }
       function cashGroup(m) {
         const acc = erp.state.bankAccounts.find((a) => a.id === m.accountId);
         if (!acc || acc.kind === "card") return "";
         if (m.amountCents < 0)
-          return m.cashWithdrawal
+          return erp.isCashWithdrawal(m)
             ? ""
             : `<optgroup label="Efectivo"><option value="w:">Reintegro de efectivo</option></optgroup>`;
         const open = erp.state.movements
-          .filter((x) => x.cashWithdrawal && erp.cashWithdrawalState(x.id).outstandingCents > 0)
+          .filter(
+            (x) => erp.isCashWithdrawal(x) && erp.cashWithdrawalState(x.id).outstandingCents > 0,
+          )
           .map(
             (x) =>
               `<option value="r:${x.id}">${esc(fmtD(x.accountingDate))} · ${eur(x.amountCents)}</option>`,
@@ -24189,6 +24328,8 @@
         const classOfMovement = (m, ds) => {
           if (ds.length) return [...new Set(ds.map(classOfDoc))].join(" · ");
           if (m.class && GR_CLASS[m.class]) return GR_CLASS[m.class];
+          // A charge and its refund explain each other: no invoice, no result.
+          if (m.reversalPair) return GR_REVERSAL;
           return m.unbacked ? GR_LAB.unbacked : GR_LAB.unexplained;
         };
 
@@ -24515,6 +24656,7 @@
       /* The words of the reconciliation report, in ONE place: every one of
          them is a cell a gestor reads, and the dictionary needs each as a
          complete literal. */
+      const GR_REVERSAL = "Cargo devuelto";
       const GR_LAB = {
         billIn: "Factura recibida",
         creditIn: "Abono recibido",

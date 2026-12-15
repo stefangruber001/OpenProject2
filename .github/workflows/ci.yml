@@ -204,6 +204,22 @@ jobs:
         if: always()
         run: node tests/removal-adicional/run.mjs
 
+      # Una factura pagada a mano sigue siendo candidata del cargo del banco
+      # que la pagó de verdad (caso Mir, 15/12).
+      - name: Reconcile an invoice paid by hand
+        if: always()
+        run: node tests/reconcile-hand-paid/run.mjs
+
+      # Un cargo y su devolución se emparejan (caso Cala/Mir, 15/12).
+      - name: Reconcile a charge and its refund
+        if: always()
+        run: node tests/reconcile-reversal/run.mjs
+
+      # Deshacer un reintegro lo deshace del todo (Factura 77, 15/12).
+      - name: Undo a cash withdrawal
+        if: always()
+        run: node tests/reconcile-undo-cash/run.mjs
+
       # ORG-04 with the company's own convention: a business already on invoice
       # 56 cannot have a book that restarts at 1.
       - name: Document numbering (shape, starting point, year rule)

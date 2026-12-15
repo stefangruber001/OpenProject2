@@ -899,7 +899,8 @@
        * The movements that can be settled in bulk (operator, 14/12: «clean as
        * much as possible the movements that match almost completely»).
        *
-       * Only ONE document, from the counterparty the bank line names, with no
+       * Only ONE document, from the counterparty the bank line names (or whose
+       * own number it quotes — «FACTURA 005», exact amount only), with no
        * rival and not claimed by another movement — a document two movements
        * both want is nobody's safe answer. Two groups:
        *   exact  the amounts agree to the cent (±1) and the matcher would offer
@@ -920,17 +921,25 @@
           var s = recon.suggest(erp.movementValue(m), cands);
           if (!s.length) return;
           var best = s[0];
-          if (best.combination || best.reasons.indexOf("counterpartyNamed") === -1) return;
+          // Named by the bank: the counterparty, or the document's own number.
+          var named = function (x) {
+            return (
+              x.reasons.indexOf("counterpartyNamed") !== -1 ||
+              x.reasons.indexOf("referenceQuoted") !== -1
+            );
+          };
+          if (best.combination || !named(best)) return;
           var doc = cands.filter(function (c) {
             return c.id === best.docIds[0];
           })[0];
-          if (!doc || doc.credit) return;
+          // A hand-paid invoice is a question for a person, never a bulk answer.
+          if (!doc || doc.credit || doc.paidByHand) return;
           var mv = Math.abs(m.amountCents);
           var gap = doc.outstandingCents - mv;
           var rivals = s.slice(1).filter(function (x) {
             return (
               !x.combination &&
-              x.reasons.indexOf("counterpartyNamed") !== -1 &&
+              named(x) &&
               Math.abs(x.differenceCents) <= Math.max(1, Math.abs(gap))
             );
           }).length;
@@ -946,10 +955,68 @@
           if (claims[r.doc.id] > 1 || r.rivals) return;
           var mv = Math.abs(r.movement.amountCents);
           var tol = Math.min(1000, Math.max(200, Math.round(mv / 100)));
-          if (Math.abs(r.gapCents) <= 1 && r.suggestion.autoAcceptable) exact.push(r);
-          else if (r.gapCents > 1 && r.gapCents <= tol) near.push(r);
+          var byName = r.suggestion.reasons.indexOf("counterpartyNamed") !== -1;
+          /* Quoted by number only: the amount must agree to the cent, and
+             nothing short of that comes in bulk — a near miss on a number alone
+             is a person's call. */
+          var byNumber =
+            r.suggestion.reasons.indexOf("referenceQuoted") !== -1 &&
+            r.suggestion.reasons.indexOf("exactAmount") !== -1;
+          if (Math.abs(r.gapCents) <= 1 && (r.suggestion.autoAcceptable || byNumber)) exact.push(r);
+          else if (byName && r.gapCents > 1 && r.gapCents <= tol) near.push(r);
         });
         return { exact: exact, near: near };
+      },
+      /**
+       * Monthly card settlements (operator, 15/12: «Adeudo mensual de tarjeta
+       * should be also conciliated»). The bank writes the card's last four
+       * digits after a mask — «************5347». Those digits pick the card:
+       * from the card account's own name or number, or else from an earlier
+       * line a person already settled against one card. Proposed only when
+       * exactly one card answers; no digits, or two cards, is a person's call.
+       */
+      cards: function (erp, from, to, accountId) {
+        var four = function (m) {
+          var t = String((m.concept || "") + " " + (m.merchantText || ""));
+          var hit = /\*{3,}\s*([0-9]{4})\b/.exec(t);
+          return hit ? hit[1] : "";
+        };
+        var cardsList = erp.activeBankAccounts().filter(function (a) {
+          return a.kind === "card";
+        });
+        var own = function (digits) {
+          return cardsList.filter(function (a) {
+            var tokens = String((a.name || "") + " " + (a.iban || "")).match(/[0-9]{4,}/g) || [];
+            return tokens.some(function (tk) {
+              return tk.slice(-4) === digits;
+            });
+          });
+        };
+        var past = {};
+        erp.state.movements.forEach(function (m) {
+          if (!m.cardSettlement) return;
+          var d = four(m);
+          if (!d) return;
+          (past[d] = past[d] || {})[m.cardSettlement.accountId] = true;
+        });
+        var out = [];
+        erp.unreconciledMovements(from, to, accountId).forEach(function (m) {
+          if (m.amountCents >= 0) return;
+          var acc = erp.state.bankAccounts.filter(function (a) {
+            return a.id === m.accountId;
+          })[0];
+          if (!acc || acc.kind === "card") return;
+          var d = four(m);
+          if (!d) return;
+          var hits = own(d);
+          if (!hits.length && past[d]) {
+            hits = cardsList.filter(function (a) {
+              return past[d][a.id];
+            });
+          }
+          if (hits.length === 1) out.push({ movement: m, card: hits[0], digits: d });
+        });
+        return out;
       },
       /**
        * «Como la última vez» (operator, 15/12: learn from the reconciliations

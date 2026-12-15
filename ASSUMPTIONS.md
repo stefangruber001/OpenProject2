@@ -13533,3 +13533,46 @@ historial de cada empresa. **Decisiones:**
   deshace igual en Conciliados.
 - El hueco `merchantRules` (BNK-05), que ninguna pantalla rellenaba, se deja
   como está: este aprendizaje no lo necesita.
+
+## S202 · Una factura «Pagada» a mano sigue siendo candidata (caso Mir, 2026-12-15)
+
+Dos facturas de Mir de 302,50 €, dos cargos; una se concilió con su cargo y la
+otra estaba marcada «Pagada» sin movimiento detrás, así que el segundo cargo no
+encontraba ninguna candidata (sólo se ofrecían facturas con algo pendiente).
+**Decisiones:** una factura con un pago registrado SIN movimiento bancario que
+la paga sólo a ella se ofrece igual, por lo que cubre ese pago y con la marca
+«pagada sin movimiento». Al conciliarla se anula el pago a mano y queda pagada
+una sola vez, por el banco. Un pago a mano que pagó varias facturas no se toca
+desde aquí. La conciliación en bloque no las propone nunca: es una pregunta
+para una persona.
+
+## S203 · Cargos devueltos, nóminas, «FACTURA 005», tarjeta y reintegros deshechos (2026-12-15)
+
+Cinco casos que el operador encontró conciliando la producción.
+
+- **Un cargo y su devolución** (Union Familiar Cala, Factura 77: 169,40 € pagados
+  dos veces y devueltos). Se emparejan sin factura: mismo importe, signo
+  contrario, ≤60 días. No cuentan como gasto ni ingreso, y deshacer uno deshace
+  los dos. Se hace desde el panel («¿Es un cargo devuelto?») o en bloque, pero
+  en bloque sólo cuando cada uno es la ÚNICA respuesta del otro y los conceptos
+  comparten una palabra.
+- **Nóminas.** «Clasificar» sobre un movimiento ya explicado cambiaba la clase
+  pero dejaba la asignación anterior, y Conciliados seguía diciendo «Otros
+  gastos generales». Ahora dar una respuesta nueva DESHACE la anterior en el
+  mismo cambio. «Identificar como…» ofrece también Nóminas, Impuestos y
+  Financiero.
+- **Reintegro deshecho.** Deshacer un reintegro de efectivo devolvía la línea a
+  la cola, pero la marca se quedaba y la línea seguía en «Efectivo pendiente de
+  justificar». Ahora deshacer quita la marca y desata los ingresos que eran su
+  devolución. Además, una marca que quede en una línea de la cola no cuenta,
+  porque producción ya tiene una así (Factura 77), y se borra al explicar esa
+  línea de nuevo.
+- **«FACTURA 005».** Las referencias de menos de 4 caracteres se ignoraban.
+  Ahora un número de exactamente 3 cifras cuenta cuando aparece como palabra
+  propia: «005» sí, «1005» no, «A12» no. En bloque sólo entra con el importe al
+  céntimo y sin rival.
+- **Adeudo mensual de tarjeta.** Las cuatro cifras tras la máscara
+  («****5347») eligen la tarjeta. Salen del nombre o número de la cuenta de
+  tarjeta o, si no están ahí, de una liquidación anterior hecha a mano con las
+  mismas cifras. Sólo se propone si responde exactamente una tarjeta. Se marca
+  como liquidación (traspaso interno, fuera de resultados).

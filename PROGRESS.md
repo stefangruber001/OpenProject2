@@ -5226,3 +5226,16 @@ restaurar esa copia, o Deploy de 0165b35 con release.
 - Tercer bloque en «Conciliar coincidencias»: los gastos con un concepto que la
   empresa ya clasificó igual al menos dos veces se proponen igual (categoría y
   motivo sin factura). Navegador: `testBulkReconcile` 3/3. En dev.
+
+## S202 · Facturas pagadas a mano, candidatas igual
+
+- El cargo del banco encuentra la factura marcada «Pagada» sin movimiento
+  («pagada sin movimiento») y al conciliarla sustituye el pago a mano.
+  `tests/reconcile-hand-paid` 8/8 (en CI). En dev.
+
+## S203 · Conciliación: cargos devueltos, nóminas, «FACTURA 005», tarjeta
+
+- «Cargos devueltos» y «Liquidaciones de tarjeta» en «Buscar y conciliar»;
+  «FACTURA 005» se encuentra por número; Nóminas sustituye a un gasto general;
+  deshacer un reintegro lo deshace del todo. `tests/reconcile-reversal` 10/10,
+  `tests/reconcile-undo-cash` 9/9 (en CI), bulk e2e ampliado. En dev.

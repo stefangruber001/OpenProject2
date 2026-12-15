@@ -8855,6 +8855,177 @@ async function testBulkReconcile(browser, base) {
         "bulk reconcile: «Como la última vez» repeats a concept classified the same way twice; once, or two ways, is not learned",
       );
     else bad("bulk reconcile: learned classification", JSON.stringify(lr));
+    /* 15/12 · a charge and its refund pair up (drawer and bulk); an invoice
+       paid by hand is still offered to the bank line, marked. */
+    const rv = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      const acc =
+        erp.state.bankAccounts.find((a) => a.kind !== "card") || erp.state.bankAccounts[0];
+      erp.importMovements(
+        acc.id,
+        [
+          {
+            accountingDate: erp.today,
+            concept: "ADEUDO ZZREVPRUEBA SERVEIS",
+            amountCents: -30250,
+            reference: "RV1",
+          },
+          {
+            accountingDate: erp.today,
+            concept: "DEVOLUCION ZZREVPRUEBA SERVEIS",
+            amountCents: 30250,
+            reference: "RV2",
+          },
+          {
+            accountingDate: erp.today,
+            concept: "ADEUDO ZZHANDPRUEBA SL",
+            amountCents: -24200,
+            reference: "HP1",
+          },
+          {
+            accountingDate: erp.today,
+            concept: "FACTURA 005 TRANSFERENCIAS FACTURA 005",
+            amountCents: -100430,
+            reference: "N05",
+          },
+          {
+            accountingDate: erp.today,
+            concept: "PAGO DE NOMINAS ZZNOMPRUEBA",
+            amountCents: -450000,
+            reference: "NOM1",
+          },
+          {
+            accountingDate: erp.today,
+            concept: "ADEUDO MENSUAL DE TARJETA ************5347",
+            amountCents: -46394,
+            reference: "TJ1",
+          },
+        ],
+        "e2e",
+      );
+      const out = erp.state.movements.find((m) => m.reference === "RV1");
+      const back = erp.state.movements.find((m) => m.reference === "RV2");
+      const hp = erp.state.movements.find((m) => m.reference === "HP1");
+      const sup = erp.addParty(
+        { name: "ZZHANDPRUEBA SL", roles: ["supplier"], taxId: "B12345674" },
+        "e2e",
+      );
+      const bill = erp.registerBill(
+        {
+          supplierId: sup.id,
+          number: "E2E-HAND-1",
+          date: erp.today,
+          baseCents: 20000,
+          vatBp: 2100,
+          vatCents: 4200,
+          allocations: [{ overheadCategory: "office", kind: "other", amountCents: 20000 }],
+        },
+        "e2e",
+      );
+      erp.payBills(
+        {
+          amountCents: 24200,
+          method: "transfer",
+          billAllocations: [{ billId: bill.id, amountCents: 24200 }],
+        },
+        "e2e",
+      );
+      const mk = erp.addParty(
+        { name: "Maykelin ZZPRUEBA Hernandez", roles: ["supplier"], taxId: "X1234567L" },
+        "e2e",
+      );
+      erp.registerBill(
+        {
+          supplierId: mk.id,
+          number: "005",
+          date: erp.today,
+          baseCents: 83000,
+          vatBp: 2100,
+          vatCents: 17430,
+          allocations: [{ overheadCategory: "office", kind: "other", amountCents: 83000 }],
+        },
+        "e2e",
+      );
+      const tj = erp.addBankAccount({ name: "Tarjeta ZZ 5347", kind: "card" }, "e2e");
+      bankAcc = "";
+      render();
+      await sleep(300);
+      /* Payroll first filed as a general expense, then identified as Nóminas
+         from the same panel: the new answer replaces the old one. */
+      const nom = erp.state.movements.find((m) => m.reference === "NOM1");
+      erp.splitMovement(nom.id, [{ overheadCategory: "other", amountCents: 450000 }], "e2e");
+      matchDrawer(nom.id);
+      await sleep(300);
+      const dest = document.getElementById("rcDest");
+      const hasSalary = !!dest.querySelector('option[value="k:salary"]');
+      dest.value = "k:salary";
+      dest.onchange();
+      await sleep(300);
+      const payroll =
+        hasSalary &&
+        nom.class === "salary" &&
+        !(nom.allocations || []).length &&
+        erp.movementExplanation(nom).how === "classified";
+      matchDrawer(out.id);
+      await sleep(400);
+      const card = !!document.querySelector(`[data-reversal="${back.id}"]`);
+      closeDrawer();
+      matchDrawer(hp.id);
+      await sleep(400);
+      const handPill = [...document.querySelectorAll(".drawer .it, #drawer .it, .it")].some(
+        (it) => /E2E-HAND-1/.test(it.textContent) && /pagada sin movimiento/.test(it.textContent),
+      );
+      closeDrawer();
+      await sleep(200);
+      document.getElementById("rcBulk").click();
+      await sleep(600);
+      const revRow = [...document.querySelectorAll('[data-bulk^="rev:"]')].find((cb) =>
+        /ZZREVPRUEBA/.test(cb.closest("tr").textContent),
+      );
+      const byNumber = [...document.querySelectorAll('[data-bulk^="exact:"]')].some((cb) =>
+        /ZZPRUEBA/.test(cb.closest("tr").textContent),
+      );
+      const cardRow = [...document.querySelectorAll('[data-bulk^="card:"]')].find((cb) =>
+        /5347/.test(cb.closest("tr").textContent),
+      );
+      const handInBulk = [...document.querySelectorAll("[data-bulk]")].some((cb) =>
+        /E2E-HAND-1/.test(cb.closest("tr").textContent),
+      );
+      document
+        .querySelectorAll("[data-bulk]")
+        .forEach((cb) => (cb.checked = cb === revRow || cb === cardRow));
+      if (revRow) document.getElementById("bkGo").click();
+      await sleep(600);
+      const tjMov = erp.state.movements.find((m) => m.reference === "TJ1");
+      return {
+        card,
+        handPill,
+        payroll,
+        byNumber,
+        cardSettled: !!(
+          cardRow &&
+          tjMov.cardSettlement &&
+          tjMov.cardSettlement.accountId === tj.id
+        ),
+        handInBulk,
+        bulkRow: !!revRow,
+        paired: !!(out.reversalPair && back.reversalPair && out.excludedFromPL),
+      };
+    });
+    if (
+      rv.card &&
+      rv.handPill &&
+      !rv.handInBulk &&
+      rv.bulkRow &&
+      rv.paired &&
+      rv.payroll &&
+      rv.byNumber &&
+      rv.cardSettled
+    )
+      ok(
+        "bulk reconcile: a charge and its refund pair up; a hand-paid invoice is offered, marked, never in bulk; «FACTURA 005» found by number; the monthly card charge settles its card; payroll replaces a general expense",
+      );
+    else bad("bulk reconcile: refund pair and hand-paid invoice", JSON.stringify(rv));
     if (errs.length === 0) ok("bulk reconcile: no console errors");
     else bad("bulk reconcile: no console errors", errs.slice(0, 3).join(" | "));
   } catch (e) {

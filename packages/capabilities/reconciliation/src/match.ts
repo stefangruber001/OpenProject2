@@ -80,8 +80,24 @@ export function normalise(text: string): string {
 function referenceQuoted(movementText: string, reference: string | undefined): boolean {
   if (!reference) return false;
   const ref = normalise(reference);
-  if (ref.length < 4) return false;
+  if (ref.length < 4) return shortNumberQuoted(movementText, ref);
   return normalise(movementText).includes(ref);
+}
+
+/**
+ * A short reference counts only when it is a number of at least three digits
+ * standing as a WORD of its own in the movement text: "TRANSFER 005" quotes
+ * document 005, "PAYMENT 1005" does not, and "A12" — letters and digits that
+ * turn up inside half the concepts ever written — still never counts. A small
+ * supplier numbers its documents 001, 002…, and the transfer that pays one says
+ * so in exactly this way (operator, 15/12).
+ */
+function shortNumberQuoted(movementText: string, ref: string): boolean {
+  if (!/^[0-9]{3}$/.test(ref)) return false;
+  return String(movementText ?? "")
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .includes(ref);
 }
 
 /**

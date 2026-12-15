@@ -5400,6 +5400,31 @@ window.CANEI_DICT.ca = {
   "IRPF %": "IRPF %",
   "Importe IRPF": "Import IRPF",
   "Cuota IVA": "Quota IVA",
+  // 15/12 · un cargo y su devolución.
+  "Cargo y su devolución": "Càrrec i la seva devolució",
+  "Cargo devuelto": "Càrrec retornat",
+  "¿Es un cargo devuelto?": "És un càrrec retornat?",
+  "Marcar como cargo devuelto": "Marcar com a càrrec retornat",
+  "Cargo y devolución emparejados": "Càrrec i devolució aparellats",
+  "Hay un movimiento del mismo importe con el signo contrario. Si uno devuelve el otro, se emparejan: no necesitan factura y no cuentan como gasto ni ingreso.":
+    "Hi ha un moviment del mateix import amb el signe contrari. Si l'un retorna l'altre, s'aparellen: no necessiten factura i no compten com a despesa ni ingrés.",
+  "Cargos devueltos": "Càrrecs retornats",
+  "Liquidaciones de tarjeta": "Liquidacions de targeta",
+  "Y los cargos devueltos y los cargos mensuales de tarjeta.":
+    "I els càrrecs retornats i els càrrecs mensuals de targeta.",
+  "El cargo mensual de una tarjeta: las cuatro últimas cifras dicen qué tarjeta paga. No es un gasto (los gastos son las compras de la tarjeta), así que no cuenta dos veces.":
+    "El càrrec mensual d'una targeta: les quatre últimes xifres diuen quina targeta paga. No és una despesa (les despeses són les compres de la targeta), així que no compta dues vegades.",
+  "Ningún cargo de tarjeta con una tarjeta clara. Ponga las cuatro últimas cifras en el nombre de la cuenta de tarjeta, o identifique uno a mano: los siguientes de esa tarjeta se proponen solos.":
+    "Cap càrrec de targeta amb una targeta clara. Poseu les quatre últimes xifres al nom del compte de targeta, o identifiqueu-ne un a mà: els següents d'aquesta targeta es proposen sols.",
+  Cargo: "Càrrec",
+  Devolución: "Devolució",
+  "Un cargo y su devolución: mismo importe, signo contrario, el mismo concepto. Se emparejan sin factura y no cuentan como gasto ni ingreso.":
+    "Un càrrec i la seva devolució: mateix import, signe contrari, el mateix concepte. S'aparellen sense factura i no compten com a despesa ni ingrés.",
+  "Ningún cargo devuelto.": "Cap càrrec retornat.",
+  // 15/12 · facturas pagadas sin movimiento, candidatas igual.
+  "pagada sin movimiento": "pagada sense moviment",
+  "Conciliarla sustituye ese pago por este movimiento":
+    "Conciliar-la substitueix aquest pagament per aquest moviment",
   // 15/12 · conciliación: como la última vez.
   "Como la última vez": "Com l'última vegada",
   "Sin factura": "Sense factura",
