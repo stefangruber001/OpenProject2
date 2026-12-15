@@ -5400,6 +5400,16 @@ window.CANEI_DICT.ca = {
   "IRPF %": "IRPF %",
   "Importe IRPF": "Import IRPF",
   "Cuota IVA": "Quota IVA",
+  // 15/12 · conciliación: como la última vez.
+  "Como la última vez": "Com l'última vegada",
+  "Sin factura": "Sense factura",
+  Veces: "Vegades",
+  "Gastos con el mismo concepto que ya se clasificaron igual al menos dos veces. Se proponen otra vez igual; desmarque los que no lo sean.":
+    "Despeses amb el mateix concepte que ja es van classificar igual almenys dues vegades. Es proposen igual una altra vegada; desmarqueu les que no ho siguin.",
+  "Ningún gasto se repite con una clasificación clara todavía.":
+    "Cap despesa no es repeteix amb una classificació clara encara.",
+  "Y los gastos que ya se clasificaron igual otras veces (comidas, combustible, comisiones…), para clasificarlos igual.":
+    "I les despeses que ja es van classificar igual altres vegades (àpats, combustible, comissions…), per classificar-les igual.",
   // B2 · eliminar partidas que no se ejecutarán.
   "Eliminar partidas": "Eliminar partides",
   Queda: "Queda",

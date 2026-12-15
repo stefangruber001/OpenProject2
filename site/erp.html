@@ -14802,14 +14802,18 @@
          open movement against every open document. */
       const BULK_CARD = `<div class="card"><div class="ch"><h3>Coincidencias con facturas</h3><span style="flex:1"></span>
          <button class="btn sm primary" id="rcBulk">Buscar y conciliar</button></div>
-         <div class="daylist" style="padding:8px 14px"><div class="it" style="color:var(--muted)">Los movimientos que coinciden con una sola factura del proveedor o cliente que nombra el banco, para conciliarlos todos de una vez después de revisarlos.</div></div></div>`;
+         <div class="daylist" style="padding:8px 14px"><div class="it" style="color:var(--muted)">Los movimientos que coinciden con una sola factura del proveedor o cliente que nombra el banco, para conciliarlos todos de una vez después de revisarlos.</div>
+         <div class="it" style="color:var(--muted)">Y los gastos que ya se clasificaron igual otras veces (comidas, combustible, comisiones…), para clasificarlos igual.</div></div></div>`;
       const BK_DONE = "Movimientos conciliados";
       const BK_SOME_FAILED =
         "⚠ Algunos movimientos no se han podido conciliar: siguen en la cola para revisarlos uno a uno";
       function bulkMatchDrawer(from, to) {
         const R = reconApi();
         const { exact, near } = R.bulk(erp, from, to, bankAcc);
+        const learned = R.learned ? R.learned(erp, from, to, bankAcc) : [];
         const reasons = erp.listActive("settlementReasons");
+        const unbackedLabel = (code) =>
+          (erp.listActive("unbackedReasons").find((x) => x.code === code) || {}).es || code;
         const row = (r, i, group, checked) => {
           const m = r.movement;
           const d = r.doc;
@@ -14836,18 +14840,40 @@
              <div class="it"><span>Motivo de la diferencia</span><span style="flex:1"></span><select id="bkReason">${reasonOpts}</select></div></div>
              <div class="scroll"><table>${head(true)}<tbody>${near.map((r, i) => row(r, i, "near", false)).join("")}</tbody></table></div>`
           : '<div class="empty">Ninguno casi coincide.</div>';
+        /* «Como la última vez»: expenses a person already classified the same
+           way at least twice — same overhead category, same «sin factura»
+           reason — proposed again for the open movements with that concept. */
+        const learnedRows = learned
+          .map(
+            (r, i) => `<tr><td><input type="checkbox" data-bulk="learned:${i}" checked></td>
+            <td>${fmtD(r.movement.accountingDate)}</td>
+            <td>${esc(r.movement.concept || r.movement.merchantText || "")}</td>
+            <td class="num" translate="no">${eur(r.movement.amountCents)}</td>
+            <td>${esc(OVERHEAD_LABEL[r.category] || r.category)}</td>
+            <td>${r.reason ? esc(unbackedLabel(r.reason)) : "—"}</td>
+            <td class="num" translate="no">${r.seen}</td></tr>`,
+          )
+          .join("");
+        const learnedHtml = learned.length
+          ? `<div class="daylist" style="padding:8px 12px"><div class="it" style="color:var(--muted)">Gastos con el mismo concepto que ya se clasificaron igual al menos dos veces. Se proponen otra vez igual; desmarque los que no lo sean.</div></div>
+             <div class="scroll"><table><thead><tr><th></th><th>Fecha</th><th>Concepto</th><th class="num">Movimiento</th><th>Gasto general</th><th>Sin factura</th><th class="num">Veces</th></tr></thead><tbody>${learnedRows}</tbody></table></div>`
+          : '<div class="empty">Ningún gasto se repite con una clasificación clara todavía.</div>';
         const db = openDrawer("Conciliar coincidencias");
         db.innerHTML = `<div class="card"><div class="ch"><h3>Coinciden al céntimo</h3><span class="tag">${exact.length}</span></div>${exactHtml}</div>
           <div class="card" style="margin-top:10px"><div class="ch"><h3>Casi coinciden</h3><span class="tag">${near.length}</span></div>${nearHtml}</div>
+          <div class="card" style="margin-top:10px"><div class="ch"><h3>Como la última vez</h3><span class="tag">${learned.length}</span></div>${learnedHtml}</div>
           <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
-           <button class="btn primary" id="bkGo"${exact.length + near.length ? "" : " disabled"}>Conciliar las marcadas</button>
+           <button class="btn primary" id="bkGo"${exact.length + near.length + learned.length ? "" : " disabled"}>Conciliar las marcadas</button>
            <span style="color:var(--muted);font-size:12.5px">Cada una se puede deshacer después en Conciliados.</span></div>`;
         const go = $("#bkGo");
         if (!go) return;
         go.onclick = () => {
           const picked = [...db.querySelectorAll("[data-bulk]:checked")].map((cb) => {
             const [g, i] = cb.dataset.bulk.split(":");
-            return { group: g, r: (g === "exact" ? exact : near)[Number(i)] };
+            return {
+              group: g,
+              r: (g === "exact" ? exact : g === "near" ? near : learned)[Number(i)],
+            };
           });
           if (!picked.length) {
             toast("⚠ No hay ninguna marcada");
@@ -14859,6 +14885,19 @@
             for (const { group, r } of picked) {
               const m = r.movement;
               const d = r.doc;
+              if (group === "learned") {
+                try {
+                  erp.splitMovement(
+                    m.id,
+                    [{ overheadCategory: r.category, amountCents: Math.abs(m.amountCents) }],
+                    "backoffice",
+                  );
+                  if (r.reason) erp.markMovementUnbacked(m.id, r.reason, "backoffice");
+                } catch (e) {
+                  failed.push((m.concept || m.id) + ": " + e.message);
+                }
+                continue;
+              }
               try {
                 const take = Math.min(d.outstandingCents, Math.abs(m.amountCents));
                 erp.matchMovementSplit(

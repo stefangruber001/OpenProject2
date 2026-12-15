@@ -6907,6 +6907,22 @@ window.CANEI_DICT = {
     ["IRPF %", "IRPF %"],
     ["Importe IRPF", "IRPF amount"],
     ["Cuota IVA", "VAT amount"],
+    // 15/12 · conciliación: como la última vez.
+    ["Como la última vez", "Like last time"],
+    ["Sin factura", "No invoice"],
+    ["Veces", "Times"],
+    [
+      "Gastos con el mismo concepto que ya se clasificaron igual al menos dos veces. Se proponen otra vez igual; desmarque los que no lo sean.",
+      "Expenses with the same concept that were already classified the same way at least twice. They are proposed the same way again; untick any that are not.",
+    ],
+    [
+      "Ningún gasto se repite con una clasificación clara todavía.",
+      "No expense repeats with a clear classification yet.",
+    ],
+    [
+      "Y los gastos que ya se clasificaron igual otras veces (comidas, combustible, comisiones…), para clasificarlos igual.",
+      "And the expenses already classified the same way before (meals, fuel, fees…), to classify them the same way.",
+    ],
     // B2 · eliminar partidas que no se ejecutarán.
     ["Eliminar partidas", "Remove line items"],
     ["Queda", "Left"],

@@ -5220,3 +5220,9 @@ restaurar esa copia, o Deploy de 0165b35 con release.
 - Publicado 15/12 (2): B2 «Eliminar partida» (95be528), copia
   `canei-erp-2026-12-15T12-31-57Z.dump.age` (el primer intento de copia falló
   por un tiempo de espera SSH; el segundo, bien). Dev y producción iguales.
+
+## S201 · Conciliación «como la última vez»
+
+- Tercer bloque en «Conciliar coincidencias»: los gastos con un concepto que la
+  empresa ya clasificó igual al menos dos veces se proponen igual (categoría y
+  motivo sin factura). Navegador: `testBulkReconcile` 3/3. En dev.

@@ -951,6 +951,88 @@
         });
         return { exact: exact, near: near };
       },
+      /**
+       * «Como la última vez» (operator, 15/12: learn from the reconciliations
+       * already done — general expenses, food…). Nothing is hard-coded: the
+       * history IS the rule. Every movement a person explained directly as ONE
+       * overhead category (not through a document) teaches its concept's key;
+       * a key seen at least twice, always with the same category — and the same
+       * «sin factura» reason, when there was one — proposes that answer for the
+       * open movements that carry it. A key ever explained two ways teaches
+       * nothing: that is a question for a person, not a habit.
+       */
+      learned: function (erp, from, to, accountId) {
+        var STOP = {
+          COMPRA: 1,
+          COMPRAS: 1,
+          TARJ: 1,
+          TARJETA: 1,
+          PAGO: 1,
+          PAGOS: 1,
+          ADEUDO: 1,
+          RECIBO: 1,
+          TRANSF: 1,
+          TRANSFERENCIA: 1,
+          OPERACION: 1,
+          MOVIMIENTO: 1,
+          CARGO: 1,
+          CARD: 1,
+          CON: 1,
+          DEL: 1,
+          LOS: 1,
+          LAS: 1,
+          POR: 1,
+          SLU: 1,
+          VISA: 1,
+          MASTERCARD: 1,
+          CONTACTLESS: 1,
+          APPLE: 1,
+          PAY: 1,
+        };
+        var keyOf = function (m) {
+          var t =
+            String((m.merchantText || "") + " " + (m.counterparty || "")).trim() || m.concept || "";
+          var words = t
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toUpperCase()
+            .replace(/[^A-Z]+/g, " ")
+            .split(" ")
+            .filter(function (w) {
+              return w.length > 2 && !STOP[w];
+            });
+          return words.slice(0, 3).join(" ");
+        };
+        var hist = {};
+        erp.state.movements.forEach(function (m) {
+          if (m.status === "unallocated" || m.matched || m.amountCents >= 0) return;
+          var al = m.allocations || [];
+          if (al.length !== 1 || !al[0].overheadCategory || al[0].projectId) return;
+          var k = keyOf(m);
+          if (!k) return;
+          var h = (hist[k] = hist[k] || { n: 0, cats: {}, reasons: {} });
+          h.n++;
+          h.cats[al[0].overheadCategory] = 1;
+          h.reasons[(m.unbacked && m.unbacked.reason) || ""] = 1;
+        });
+        var out = [];
+        erp.unreconciledMovements(from, to, accountId).forEach(function (m) {
+          if (m.matched || m.amountCents >= 0 || (m.allocations || []).length) return;
+          var h = hist[keyOf(m)];
+          if (!h || h.n < 2) return;
+          var cats = Object.keys(h.cats),
+            reasons = Object.keys(h.reasons);
+          if (cats.length !== 1 || reasons.length !== 1) return;
+          out.push({
+            movement: m,
+            key: keyOf(m),
+            category: cats[0],
+            reason: reasons[0],
+            seen: h.n,
+          });
+        });
+        return out;
+      },
       /** The confidence at or above which the view may offer one-click accept. */
       autoAcceptScore: recon ? recon.config.autoAcceptScore : 1,
     },

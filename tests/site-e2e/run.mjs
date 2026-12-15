@@ -8751,6 +8751,110 @@ async function testBulkReconcile(browser, base) {
         "bulk reconcile: the exact match comes ticked, the almost one unticked with a reason, the ambiguous one is left for a person",
       );
     else bad("bulk reconcile", JSON.stringify(r));
+    /* 15/12 · «Como la última vez»: a concept classified the same way twice
+       is proposed the same way; once, or two different ways, is not. */
+    const lr = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      const acc =
+        erp.state.bankAccounts.find((a) => a.kind !== "card") || erp.state.bankAccounts[0];
+      const day = erp.today;
+      const rows = [
+        ["COMPRA TARJ 5402 ZZBARPRUEBA SANTS", -1240],
+        ["COMPRA TARJ 5402 ZZBARPRUEBA SANTS", -980],
+        ["COMPRA TARJ 5402 ZZGASOPRUEBA", -5000],
+        ["COMPRA TARJ 5402 ZZMIXTOPRUEBA", -700],
+        ["COMPRA TARJ 5402 ZZMIXTOPRUEBA", -900],
+      ];
+      const made = erp.importMovements(
+        acc.id,
+        rows.map(([c, a], i) => ({
+          accountingDate: day,
+          concept: c,
+          merchantText: c,
+          amountCents: a,
+          reference: "LR" + i,
+        })),
+        "e2e",
+      );
+      const mv = (i) => erp.state.movements.find((m) => m.reference === "LR" + i);
+      const cls = (i, cat, why) => {
+        erp.splitMovement(
+          mv(i).id,
+          [{ overheadCategory: cat, amountCents: Math.abs(mv(i).amountCents) }],
+          "e2e",
+        );
+        if (why) erp.markMovementUnbacked(mv(i).id, why, "e2e");
+      };
+      cls(0, "meals", "tique");
+      cls(1, "meals", "tique");
+      cls(2, "fuel", "tique");
+      cls(3, "meals", "tique");
+      cls(4, "office", "tique");
+      void made;
+      erp.importMovements(
+        acc.id,
+        [
+          {
+            accountingDate: day,
+            concept: "COMPRA TARJ 9911 ZZBARPRUEBA SANTS",
+            merchantText: "COMPRA TARJ 9911 ZZBARPRUEBA SANTS",
+            amountCents: -1500,
+            reference: "LRnew1",
+          },
+          {
+            accountingDate: day,
+            concept: "COMPRA TARJ 9911 ZZGASOPRUEBA",
+            merchantText: "COMPRA TARJ 9911 ZZGASOPRUEBA",
+            amountCents: -4000,
+            reference: "LRnew2",
+          },
+          {
+            accountingDate: day,
+            concept: "COMPRA TARJ 9911 ZZMIXTOPRUEBA",
+            merchantText: "COMPRA TARJ 9911 ZZMIXTOPRUEBA",
+            amountCents: -800,
+            reference: "LRnew3",
+          },
+        ],
+        "e2e",
+      );
+      bankAcc = "";
+      render();
+      await sleep(400);
+      document.getElementById("rcBulk").click();
+      await sleep(600);
+      const offered = [...document.querySelectorAll('[data-bulk^="learned:"]')].map((cb) => ({
+        checked: cb.checked,
+        text: cb.closest("tr").textContent,
+      }));
+      const ours = offered.filter((x) => /ZZ(BAR|GASO|MIXTO)PRUEBA/.test(x.text));
+      document.querySelectorAll("[data-bulk]").forEach((cb) => {
+        cb.checked = /ZZBARPRUEBA/.test(cb.closest("tr").textContent);
+      });
+      document.getElementById("bkGo").click();
+      await sleep(600);
+      const n1 = erp.state.movements.find((m) => m.reference === "LRnew1");
+      return {
+        offered: ours
+          .map(
+            (x) =>
+              (/ZZBARPRUEBA/.test(x.text) ? "bar" : /ZZGASO/.test(x.text) ? "gas" : "mix") +
+              ":" +
+              x.checked,
+          )
+          .join(","),
+        applied:
+          n1 && n1.allocations.length === 1
+            ? n1.allocations[0].overheadCategory + "/" + (n1.unbacked && n1.unbacked.reason)
+            : null,
+        left: n1 ? n1.status : null,
+      };
+    });
+    if (lr.offered === "bar:true" && lr.applied === "meals/tique" && lr.left !== "unallocated")
+      ok(
+        "bulk reconcile: «Como la última vez» repeats a concept classified the same way twice; once, or two ways, is not learned",
+      );
+    else bad("bulk reconcile: learned classification", JSON.stringify(lr));
     if (errs.length === 0) ok("bulk reconcile: no console errors");
     else bad("bulk reconcile: no console errors", errs.slice(0, 3).join(" | "));
   } catch (e) {

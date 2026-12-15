@@ -13511,3 +13511,25 @@ al hacer el negativo, que la pantalla enseñe las partidas para elegir.
   pérdida). En un presupuesto normal sigue igual.
 - El presupuesto original no se toca: la minoración queda como su propio
   adicional, como los extras de A6.
+
+## S201 · Conciliación «como la última vez» (2026-12-15)
+
+El operador (15/12): revisar su última conciliación en producción (gastos
+generales, comidas…) y que el proceso aprenda de ella. No tengo acceso a los
+datos de producción; el aprendizaje se construye en el producto y lee el
+historial de cada empresa. **Decisiones:**
+
+- **Sin reglas escritas a mano:** el historial ES la regla. Cada movimiento que
+  una persona explicó directamente como UN gasto general (no a través de una
+  factura) enseña la «clave» de su concepto (las palabras del comercio, sin
+  números, fechas, tarjeta ni «COMPRA TARJ», «PAGO»…).
+- **Se propone sólo un hábito claro:** una clave vista al menos dos veces,
+  siempre con la misma categoría y el mismo motivo «sin factura» (o ninguno).
+  Una clave clasificada de dos maneras no enseña nada: es una pregunta para una
+  persona.
+- Aparece como tercer bloque, «Como la última vez», en «Conciliar coincidencias»,
+  marcado (son decisiones ya tomadas por la propia empresa); se aplica con las
+  mismas puertas que a mano (`splitMovement` + `markMovementUnbacked`) y se
+  deshace igual en Conciliados.
+- El hueco `merchantRules` (BNK-05), que ninguna pantalla rellenaba, se deja
+  como está: este aprendizaje no lo necesita.
