@@ -5217,3 +5217,6 @@ restaurar esa copia, o Deploy de 0165b35 con release.
 - Publicado 15/12: conector en producción (60ca83f, copia
   `canei-erp-2026-12-15T05-03-36Z.dump.age`) y «Conciliar coincidencias»
   (4e58d32, copia `canei-erp-2026-12-15T05-42-02Z.dump.age`). B2 sólo en dev.
+- Publicado 15/12 (2): B2 «Eliminar partida» (95be528), copia
+  `canei-erp-2026-12-15T12-31-57Z.dump.age` (el primer intento de copia falló
+  por un tiempo de espera SSH; el segundo, bien). Dev y producción iguales.
