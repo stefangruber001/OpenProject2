@@ -198,6 +198,12 @@ jobs:
         if: always()
         run: node tests/bill-correction/run.mjs
 
+      # B2: «Eliminar partida» — el adicional negativo quita lo que no se hará;
+      # la obra llega al 100 % y lo facturable es lo hecho.
+      - name: Removal adicional (line items that will not be done)
+        if: always()
+        run: node tests/removal-adicional/run.mjs
+
       # ORG-04 with the company's own convention: a business already on invoice
       # 56 cannot have a book that restarts at 1.
       - name: Document numbering (shape, starting point, year rule)

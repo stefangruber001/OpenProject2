@@ -6907,6 +6907,23 @@ window.CANEI_DICT = {
     ["IRPF %", "IRPF %"],
     ["Importe IRPF", "IRPF amount"],
     ["Cuota IVA", "VAT amount"],
+    // B2 · eliminar partidas que no se ejecutarán.
+    ["Eliminar partidas", "Remove line items"],
+    ["Queda", "Left"],
+    ["Cantidad a eliminar", "Quantity to remove"],
+    ["Preparar el adicional", "Prepare the additional"],
+    ["Partidas que no se ejecutarán", "Line items that will not be carried out"],
+    ["Quitar lo que no se va a hacer", "Take out what will not be done"],
+    [
+      "Se prepara un adicional negativo con lo que no se va a hacer, para que el cliente lo firme. Hasta que lo acepte y se firme su anexo, la obra no cambia.",
+      "A negative additional is prepared with what will not be done, for the customer to sign. Until it is accepted and its annex signed, the job does not change.",
+    ],
+    ["No queda nada por eliminar en esta obra.", "Nothing left to remove on this job."],
+    ["⚠ Marque al menos una subpartida", "⚠ Tick at least one sub-line item"],
+    [
+      "Adicional preparado: revíselo y envíelo al cliente",
+      "Additional prepared: review it and send it to the customer",
+    ],
     // 14/12 · conciliar coincidencias de una vez.
     ["Coincidencias con facturas", "Matches with invoices"],
     ["Buscar y conciliar", "Find and reconcile"],

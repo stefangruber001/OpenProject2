@@ -5400,6 +5400,19 @@ window.CANEI_DICT.ca = {
   "IRPF %": "IRPF %",
   "Importe IRPF": "Import IRPF",
   "Cuota IVA": "Quota IVA",
+  // B2 · eliminar partidas que no se ejecutarán.
+  "Eliminar partidas": "Eliminar partides",
+  Queda: "Queda",
+  "Cantidad a eliminar": "Quantitat a eliminar",
+  "Preparar el adicional": "Preparar l'addicional",
+  "Partidas que no se ejecutarán": "Partides que no s'executaran",
+  "Quitar lo que no se va a hacer": "Treure el que no es farà",
+  "Se prepara un adicional negativo con lo que no se va a hacer, para que el cliente lo firme. Hasta que lo acepte y se firme su anexo, la obra no cambia.":
+    "Es prepara un addicional negatiu amb el que no es farà, perquè el client el signi. Fins que l'accepti i se signi el seu annex, l'obra no canvia.",
+  "No queda nada por eliminar en esta obra.": "No queda res per eliminar en aquesta obra.",
+  "⚠ Marque al menos una subpartida": "⚠ Marqueu almenys una subpartida",
+  "Adicional preparado: revíselo y envíelo al cliente":
+    "Addicional preparat: reviseu-lo i envieu-lo al client",
   // 14/12 · conciliar coincidencias de una vez.
   "Coincidencias con facturas": "Coincidències amb factures",
   "Buscar y conciliar": "Cercar i conciliar",

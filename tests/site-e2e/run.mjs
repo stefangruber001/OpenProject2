@@ -7430,6 +7430,63 @@ async function testObrasLifecycle(browser, base) {
         "B3: an empty obra with no contract can be deleted (its budget stays accepted); progress or a contract blocks it",
       );
     else bad("B3: delete an empty obra", JSON.stringify(r));
+    /* B2 · «Eliminar» on a row opens the list of what is left, with that row
+       ticked, and prepares a negative adicional pointing at the line. */
+    const b2 = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      const prj = erp.state.projects.find((p) => {
+        const con = p.contractId && erp.state.contracts.find((c) => c.id === p.contractId);
+        if (!con || p.closed || ["completed", "cancelled"].includes(con.status)) return false;
+        try {
+          return erp.removalCandidates(p.id).some((x) => x.leftCents > 0);
+        } catch (e) {
+          return false;
+        }
+      });
+      if (!prj) return { setup: "no job with something left" };
+      ganttFull = true;
+      setProject(prj.id);
+      await sleep(700);
+      const btn = document.querySelector("#progCtl [data-rmline]");
+      const header = !!document.getElementById("rmLines");
+      if (!btn) return { setup: true, rowButton: false, header };
+      const lineId = btn.dataset.rmline;
+      btn.click();
+      await sleep(400);
+      const picked = [...document.querySelectorAll("[data-rmpick]:checked")].length;
+      const before = erp.state.budgets.length;
+      document.getElementById("rmGo").click();
+      await sleep(700);
+      const a = erp.state.budgets.slice(before).find((b) => b.variationOf === prj.id);
+      const lines = a ? erp.currentVersion(a.id).chapters.flatMap((c) => c.lines) : [];
+      ganttFull = false;
+      render();
+      return {
+        setup: true,
+        rowButton: true,
+        header,
+        picked,
+        created: !!a,
+        negative:
+          lines.length === 1 &&
+          lines[0].removesLineId === lineId &&
+          (lines[0].qtyMilli < 0 || lines[0].priceCents < 0),
+        issuable: a ? !erp.validateBudget(a.id).some((x) => x.level === "block") : false,
+      };
+    });
+    if (
+      b2.setup === true &&
+      b2.rowButton &&
+      b2.header &&
+      b2.picked === 1 &&
+      b2.created &&
+      b2.negative &&
+      b2.issuable
+    )
+      ok(
+        "B2: «Eliminar» on a row prepares a negative adicional for what is left of that line, ready to send",
+      );
+    else bad("B2: Eliminar partida", JSON.stringify(b2));
     if (r.controlsLeft)
       ok("B1: the progress controls sit on the left of every row, the partidas on the right");
     else bad("B1: progress controls on the left", JSON.stringify(r));

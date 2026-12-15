@@ -13484,3 +13484,30 @@ no había aceptación en bloque. **Decisiones:**
   (`matchMovementSplit`, `settleShortfall`) y se deshace igual, en Conciliados.
 - No puedo hacerlo yo en producción (no tengo acceso a sus datos); la
   herramienta lo deja en un clic tras revisar la lista.
+
+## S200 · B2 «Eliminar partida»: el adicional negativo (2026-12-15)
+
+Notas 13/11 y audio 10/12: partidas que no se van a hacer en una obra en curso
+seguían contando como trabajo pendiente y como facturable. El operador (14/12):
+al hacer el negativo, que la pantalla enseñe las partidas para elegir.
+**Decisiones:**
+
+- **Formulario «Eliminar partidas»** (botón en la cabecera del Avance de la obra
+  y «Eliminar» en cada subpartida): todas las subpartidas con lo hecho y lo que
+  queda; se marcan las que se quitan, por defecto todo lo que queda (se puede
+  poner menos). Prepara un ADICIONAL negativo bajo el contrato —mismas
+  partidas, misma descripción, unidad y precio, cantidad negativa— y lo abre
+  para enviarlo al cliente. «Firma ya rellenada» se interpreta como «listo para
+  firmar»: el documento sale como cualquier adicional (pendiente de confirmar).
+- **Cada línea negativa apunta a la que quita** (`removesLineId`). Mientras está
+  con el cliente, esa parte no se puede quitar dos veces.
+- **Sólo cuando se acepta y se firma su anexo** (la regla de toda variación), la
+  parte quitada sale de la línea original: el avance cuenta sólo lo que queda
+  por hacer (la obra puede llegar al 100 % y a «Finalizada»), y la facturación
+  por avance certifica lo hecho, sin facturar ni descontar dos veces la parte
+  quitada; el importe del contrato ya baja por su anexo negativo (S161).
+- **La regla «Partida con margen negativo» no bloquea una partida toda en
+  negativo dentro de un adicional** (es una minoración, no una venta a
+  pérdida). En un presupuesto normal sigue igual.
+- El presupuesto original no se toca: la minoración queda como su propio
+  adicional, como los extras de A6.

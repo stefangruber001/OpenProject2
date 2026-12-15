@@ -4403,8 +4403,12 @@
             issues.push({ level: "warn", line: l.num, msg: "Línea pendiente de precio" });
         }
       const t = this.budgetTotals(budgetId);
+      /* B2: an ADICIONAL may take work OUT — a chapter that is all negative is
+         a reduction the customer is asked to sign, not a sale at a loss. The
+         rule still stops a positive chapter priced below its cost. */
+      const variation = !!this.budget(budgetId).variationOf;
       for (const c of t.chapters)
-        if (c.section === "base" && c.marginCents < 0)
+        if (c.section === "base" && c.marginCents < 0 && !(variation && c.saleCents <= 0))
           issues.push({ level: "block", line: c.num, msg: "Partida con margen negativo" });
       return issues;
     }
@@ -4767,6 +4771,150 @@
       rec.adiNumber = this.nextNumber("additional");
       this._log(user, "createAdicionalBudget", c.number + " ← " + rec.adiNumber);
       return rec;
+    }
+    /**
+     * What can be taken OUT of a job (B2, «Eliminar partida»): every line of
+     * its accepted scope with what is done, what is already being removed and
+     * what is left to remove — the part not yet done and not already in
+     * another reduction, accepted or still with the customer. A line can
+     * never be removed twice.
+     */
+    removalCandidates(projectId) {
+      const p = this.project(projectId);
+      const pendingQty = {},
+        pendingCents = {};
+      for (const b of this.state.budgets.filter((x) => x.variationOf === projectId)) {
+        if (this.budgetStage(b) === "rejected") continue;
+        const v = b.acceptedVersionId
+          ? this.version(b.id, b.acceptedVersionId)
+          : this.currentVersion(b.id);
+        for (const c of v.chapters)
+          for (const l of c.lines)
+            if (l.removesLineId) {
+              pendingQty[l.removesLineId] = (pendingQty[l.removesLineId] || 0) - (l.qtyMilli || 0);
+              pendingCents[l.removesLineId] =
+                (pendingCents[l.removesLineId] || 0) - this._lineAmount(l);
+            }
+      }
+      const out = [];
+      for (const { version } of this._projectVersions(p))
+        for (const c of version.chapters.filter((x) => x.section === "base"))
+          for (const l of c.lines) {
+            if (l.pending || l.removesLineId) continue;
+            const amount = this._lineAmount(l);
+            if (amount <= 0) continue;
+            const pct = l.progress === "done" ? 100 : l.progressPct || 0;
+            const qty =
+              l.subLines && l.subLines.length ? this._aggSubLines(l.subLines) : l.qtyMilli;
+            const leftCents = Math.max(
+              0,
+              Math.round((amount * (100 - pct)) / 100) - (pendingCents[l.id] || 0),
+            );
+            const leftQtyMilli = l.lumpSum
+              ? 0
+              : Math.max(0, Math.round((qty * (100 - pct)) / 100) - (pendingQty[l.id] || 0));
+            out.push({
+              lineId: l.id,
+              chapterNum: String(c.num),
+              chapterName: c.name,
+              chapterTitle: c.title || "",
+              num: l.num,
+              desc: l.desc,
+              unit: l.unit,
+              lumpSum: !!l.lumpSum,
+              qtyMilli: qty,
+              priceCents: l.priceCents,
+              amountCents: amount,
+              progressPct: pct,
+              removingCents: pendingCents[l.id] || 0,
+              leftQtyMilli,
+              leftCents,
+            });
+          }
+      return out;
+    }
+    /**
+     * The reduction adicional itself (B2). For each chosen line, a NEGATIVE
+     * line — same description, unit and price, minus the quantity being
+     * removed (by default all that is left) — that points back at the line it
+     * takes out (`removesLineId`). Grouped under the same partidas, ready to
+     * send for the customer's signature like any adicional. Once accepted and
+     * its annex signed, `removedByLine` takes that part off the original line
+     * in progress and in progress invoicing.
+     */
+    createRemovalAdicional(contractId, items, { reason } = {}, user) {
+      const c = this.state.contracts.find((x) => x.id === contractId);
+      if (!c) throw new Error("Contract not found");
+      const p = this.state.projects.find((x) => x.contractId === c.id);
+      if (!p) throw new Error("Ese contrato todavía no tiene obra");
+      const cands = this.removalCandidates(p.id);
+      const rows = (items || []).map((it) => {
+        const cand = cands.find((x) => x.lineId === it.lineId);
+        if (!cand) throw new Error("Esa subpartida no es de esta obra: " + it.lineId);
+        if (cand.leftCents <= 0) throw new Error("No queda nada por eliminar en " + cand.num);
+        let qty = cand.leftQtyMilli;
+        if (!cand.lumpSum && it.qtyMilli != null) {
+          qty = Math.round(it.qtyMilli);
+          if (qty <= 0)
+            throw new Error("La cantidad a eliminar tiene que ser positiva: " + cand.num);
+          if (qty > cand.leftQtyMilli)
+            throw new Error(
+              "En " + cand.num + " sólo quedan " + cand.leftQtyMilli / 1000 + " por eliminar",
+            );
+        }
+        return { cand, qty };
+      });
+      if (!rows.length) throw new Error("Elige al menos una subpartida");
+      const a = this.createAdicionalBudget(
+        contractId,
+        { reason: reason || "Partidas que no se ejecutarán" },
+        user,
+      );
+      const chapterFor = {};
+      for (const { cand, qty } of rows) {
+        const src = this._projectVersions(p)
+          .flatMap((x) => x.version.chapters)
+          .flatMap((ch) => ch.lines)
+          .find((l) => l.id === cand.lineId);
+        if (!chapterFor[cand.chapterNum])
+          chapterFor[cand.chapterNum] = this.addChapter(a.id, {
+            name: cand.chapterName,
+            title: cand.chapterTitle,
+          });
+        const base = {
+          code: src.code || "",
+          itemId: src.itemId || null,
+          desc: src.desc,
+          customerWording: src.customerWording || "",
+          unit: src.unit,
+          type: src.type || "",
+          removesLineId: cand.lineId,
+        };
+        this.addLine(
+          a.id,
+          chapterFor[cand.chapterNum].id,
+          cand.lumpSum
+            ? {
+                ...base,
+                lumpSum: true,
+                qtyMilli: 1000,
+                priceCents: -cand.leftCents,
+                costCents: -Math.round(((src.costCents || 0) * cand.leftCents) / cand.amountCents),
+              }
+            : {
+                ...base,
+                qtyMilli: -qty,
+                priceCents: src.priceCents,
+                costCents: src.costCents || 0,
+              },
+        );
+      }
+      this._log(
+        user,
+        "createRemovalAdicional",
+        p.code + " ← " + a.adiNumber + " (" + rows.length + ")",
+      );
+      return a;
     }
     /**
      * The partidas an annex's days can be spread over, and the days on each.
@@ -6035,7 +6183,10 @@
           l.progressPct >= 100 ? "done" : l.progressPct > 0 ? "inProgress" : "notStarted";
         /* A deduction is never «done» on its own (nothing to build), so it
            does not hold the chapter back from «Terminado». */
-        const pcts = c.lines.filter((x) => this._lineAmount(x) > 0).map((x) => x.progressPct || 0);
+        const removed = this.removedByLine(projectId);
+        const pcts = c.lines
+          .filter((x) => this._progressWeight(x, removed))
+          .map((x) => x.progressPct || 0);
         c.progress = pcts.every((x) => x >= 100)
           ? "done"
           : pcts.some((x) => x > 0)
@@ -6053,6 +6204,7 @@
         const pct = p.progressSimple ? p.progressSimple.pct : 0;
         return p.baseline.chapters.map((c) => ({ num: c.num, progressPct: pct }));
       }
+      const removed = this.removedByLine(projectId);
       return this._projectVersions(p)
         .flatMap((x) => x.version.chapters)
         .filter((c) => c.section === "base")
@@ -6071,10 +6223,10 @@
             done = 0;
           for (const l of c.lines) {
             if (l.pending) continue;
-            const amount = this._lineAmount(l);
-            if (amount <= 0) continue;
-            value += amount;
-            done += (amount * (l.progressPct || 0)) / 100;
+            const w = this._progressWeight(l, removed);
+            if (!w) continue;
+            value += w.value;
+            done += w.done;
           }
           /* A chapter of deductions only — «Descuentos» on its own — has no
              work of its own to follow, so it follows the whole job's. */
@@ -6199,6 +6351,43 @@
         nextDates: dates.slice(0, 2),
       };
     }
+    /**
+     * What a line weighs in progress — `{value, done}` in cents, or null when
+     * it weighs nothing (B2).
+     *
+     * A deduction (negative) weighs nothing: it follows the work (C2b). A
+     * REMOVAL line — the negative line of an accepted «Eliminar partida»
+     * adicional — weighs nothing either, for a different reason: what it
+     * removes is taken off the line it points at. That line then weighs only
+     * what is still to be done of it, so a job whose undone items were
+     * removed can reach 100 %, and nothing removed is ever counted as work
+     * done or owed.
+     */
+    _progressWeight(l, removed) {
+      if (l.removesLineId) return null;
+      const amount = this._lineAmount(l);
+      if (amount <= 0) return null;
+      const value = amount - ((removed && removed[l.id]) || 0);
+      if (value <= 0) return null;
+      const pct = l.progress === "done" ? 100 : l.progressPct || 0;
+      return { value, done: Math.min(value, (amount * pct) / 100) };
+    }
+    /**
+     * What accepted «Eliminar partida» adicionales take off each line of a
+     * job, in cents — only those that have joined the job (accepted with
+     * their annex applied, the same rule every variation follows).
+     */
+    removedByLine(projectId) {
+      const out = {};
+      for (const b of this.projectVariations(projectId)) {
+        const v = this.version(b.id, b.acceptedVersionId);
+        for (const c of v.chapters)
+          for (const l of c.lines)
+            if (l.removesLineId)
+              out[l.removesLineId] = (out[l.removesLineId] || 0) - this._lineAmount(l);
+      }
+      return out;
+    }
     /** A line's sale value as the budget states it (negative for a deduction). */
     _lineAmount(l) {
       return l.lumpSum
@@ -6214,14 +6403,16 @@
       if (!p.budgetId) return p.progressSimple ? p.progressSimple.pct : 0;
       let done = 0,
         total = 0;
+      const removed = this.removedByLine(projectId);
       const chs = this._projectVersions(p).flatMap((x) => x.version.chapters);
       for (const c of chs.filter((x) => x.section === "base"))
         for (const l of c.lines.filter((l) => !l.pending)) {
-          // Deductions follow the work — see `chapterProgress`.
-          const amt = this._lineAmount(l);
-          if (amt <= 0) continue;
-          total += amt;
-          done += amt * ((l.progress === "done" ? 100 : l.progressPct || 0) / 100);
+          // Deductions follow the work, removals come off their line — see
+          // `chapterProgress` and `_progressWeight`.
+          const w = this._progressWeight(l, removed);
+          if (!w) continue;
+          total += w.value;
+          done += w.done;
         }
       return total ? Math.min(100, Math.round((done / total) * 100)) : 0;
     }
@@ -8134,6 +8325,24 @@
           (i) => Math.abs(cents(i.baseCents)),
         );
       const prog = this.chapterProgress(p.id);
+      /* B2: what accepted removals took off each chapter, and which variation
+         chapters are removals only. A removed part was never work to bill, so
+         a chapter certifies on its value LESS what was removed, and a removal
+         line neither bills nor deducts — the contract value already fell by
+         its annex. */
+      const removed = this.removedByLine(p.id);
+      const removedInChapter = {};
+      const removalLines = {};
+      for (const { version } of this._projectVersions(p))
+        for (const c of version.chapters)
+          for (const l of c.lines) {
+            if (removed[l.id])
+              removedInChapter[String(c.num)] =
+                (removedInChapter[String(c.num)] || 0) + removed[l.id];
+            if (l.removesLineId)
+              removalLines[String(c.num)] =
+                (removalLines[String(c.num)] || 0) + this._lineAmount(l);
+          }
       const chapters = (p.baseline.chapters || [])
         .filter(
           (c) => !forParty || this._billingScopeOwner(c.billToPartyId || p.partyId) === forParty,
@@ -8141,13 +8350,14 @@
         .map((c) => {
           const hit = prog.find((x) => x.num === c.num);
           const progressPct = hit ? hit.progressPct : 0;
+          const value = c.saleCents - (removedInChapter[String(c.num)] || 0);
           return {
             num: c.num,
             name: c.name,
             title: c.title || "",
-            valueCents: c.saleCents,
+            valueCents: value,
             progressPct,
-            doneCents: Math.round((c.saleCents * progressPct) / 100),
+            doneCents: Math.round((value * progressPct) / 100),
           };
         });
       /* Accepted variations certify like any other chapter. They are owed by
@@ -8158,13 +8368,19 @@
           if (r.variation) {
             const hit = prog.find((x) => String(x.num) === String(r.num));
             const progressPct = hit ? hit.progressPct : 0;
+            const value =
+              r.saleCents -
+              (removalLines[String(r.num)] || 0) -
+              (removedInChapter[String(r.num)] || 0);
+            // A chapter of removals only has nothing to certify.
+            if (!value && removalLines[String(r.num)]) continue;
             chapters.push({
               num: r.num,
               name: r.name,
               title: r.title || "",
-              valueCents: r.saleCents,
+              valueCents: value,
               progressPct,
-              doneCents: Math.round((r.saleCents * progressPct) / 100),
+              doneCents: Math.round((value * progressPct) / 100),
             });
           }
       const executedCents = sum(chapters, (c) => c.doneCents);

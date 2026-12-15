@@ -8923,8 +8923,24 @@
         // these ARE the rows, and a second walk could only disagree with them.
         const anyTitled = chapters.some((c) => String(c.title || "").trim());
         if (!chapters.length && !plan.tasks.length) return "";
+        /* B2 · what is left to take out, per line, when the job has a contract
+           to amend — the «Eliminar» buttons appear only where there is still
+           something not done and not already being removed. */
+        const removable = new Set();
+        let canRemove = false;
+        try {
+          const p = erp.project(pid);
+          const con = p.contractId ? erp.state.contracts.find((x) => x.id === p.contractId) : null;
+          canRemove = !p.closed && !!con && !["completed", "cancelled"].includes(con.status);
+          if (canRemove)
+            erp.removalCandidates(pid).forEach((x) => x.leftCents > 0 && removable.add(x.lineId));
+        } catch (e) {}
+        const rmAll =
+          canRemove && removable.size
+            ? '<button class="btn sm" id="rmLines">Eliminar partidas</button>'
+            : "";
         return `<div class="card" id="progCtl"><div class="ch"><h3>Avance</h3>
-          <span class="tag">estado y porcentaje, por partida y por subpartida</span></div>
+          <span class="tag">estado y porcentaje, por partida y por subpartida</span><span style="flex:1"></span>${rmAll}</div>
          <div style="padding:4px 14px 12px">
          ${
            chapters
@@ -8949,6 +8965,7 @@
                ${progStrip("line", l.id, lst)}
                ${progBox("lpct", l.id, lst, l.progressPct || 0)}
                <span class="nm">${l.num} ${esc(l.desc)}${l.unit ? ` <span class="ud">· ${esc(l.unit)}</span>` : ""}</span>
+               ${removable.has(l.id) ? `<button class="btn sm" data-rmline="${esc(l.id)}" title="Quitar lo que no se va a hacer">Eliminar</button>` : ""}
               </div>`;
               })
               .join("")}`;
@@ -9040,6 +9057,82 @@
         host
           .querySelectorAll("[data-lpct]")
           .forEach((inp) => (inp.onchange = () => writeLine(inp.dataset.lpct, clamp(inp.value))));
+        const rmAll = host.querySelector("#rmLines");
+        if (rmAll) rmAll.onclick = () => removalDrawer(pid, []);
+        host
+          .querySelectorAll("[data-rmline]")
+          .forEach((b) => (b.onclick = () => removalDrawer(pid, [b.dataset.rmline])));
+      }
+
+      /* ============ B2 · «Eliminar partidas» ============
+         Line items that will not be done, taken out by a NEGATIVE adicional the
+         customer signs: every line of the job with what is done and what is
+         left, ticked ones prepared as negative lines (by default all that is
+         left; a smaller quantity can be typed). Nothing changes on the job
+         until the customer accepts it and its annex is signed. */
+      function removalDrawer(pid, preselected) {
+        const p = erp.project(pid);
+        const cands = erp.removalCandidates(pid).filter((x) => x.leftCents > 0);
+        const fmtQty = (m) => (m / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 });
+        let lastChapter = null;
+        const rows = cands
+          .map((x, i) => {
+            const head =
+              x.chapterNum !== lastChapter
+                ? `<tr><td colspan="6" style="font-weight:600;padding-top:10px">${esc(x.chapterNum)}. ${esc(x.chapterName)}</td></tr>`
+                : "";
+            lastChapter = x.chapterNum;
+            const checked = preselected.includes(x.lineId) ? " checked" : "";
+            const qty = x.lumpSum
+              ? `<td class="num">—</td>`
+              : `<td class="num"><input type="number" step="0.001" min="0" max="${x.leftQtyMilli / 1000}" value="${x.leftQtyMilli / 1000}" data-rmqty="${i}" style="width:90px;text-align:right"></td>`;
+            return `${head}<tr><td><input type="checkbox" data-rmpick="${i}"${checked}></td>
+              <td><span translate="no">${esc(x.num)}</span> ${esc(x.desc)}${x.unit ? ` <span class="ud">· ${esc(x.unit)}</span>` : ""}</td>
+              <td class="num" translate="no">${x.progressPct} %</td>
+              <td class="num" translate="no">${x.lumpSum ? "" : fmtQty(x.leftQtyMilli) + " · "}${eur(x.leftCents)}</td>
+              ${qty}<td></td></tr>`;
+          })
+          .join("");
+        const db = openDrawer("Eliminar partidas");
+        db.innerHTML = `<div class="card"><div class="daylist">
+          <div class="it" style="color:var(--muted)">Se prepara un adicional negativo con lo que no se va a hacer, para que el cliente lo firme. Hasta que lo acepte y se firme su anexo, la obra no cambia.</div></div>
+          <div class="scroll"><table><thead><tr><th></th><th>Subpartida</th><th class="num">Hecho</th><th class="num">Queda</th><th class="num">Cantidad a eliminar</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="6"><div class="empty">No queda nada por eliminar en esta obra.</div></td></tr>'}</tbody></table></div>
+          <div class="fgrid" style="padding:10px 12px 12px">
+           <div class="field full"><label>Motivo</label><input id="rmReason" value="Partidas que no se ejecutarán"></div>
+           <div class="field full"><button class="btn primary" id="rmGo"${cands.length ? "" : " disabled"}>Preparar el adicional</button></div>
+          </div></div>`;
+        const rmGo = $("#rmGo");
+        if (!rmGo) return;
+        rmGo.onclick = () => {
+          const items = [...db.querySelectorAll("[data-rmpick]:checked")].map((cb) => {
+            const i = Number(cb.dataset.rmpick);
+            const x = cands[i];
+            const q = db.querySelector(`[data-rmqty="${i}"]`);
+            return x.lumpSum || !q
+              ? { lineId: x.lineId }
+              : {
+                  lineId: x.lineId,
+                  qtyMilli: Math.round(Number(String(q.value).replace(",", ".")) * 1000),
+                };
+          });
+          if (!items.length) {
+            toast("⚠ Marque al menos una subpartida");
+            return;
+          }
+          mutate(() => {
+            const a = erp.createRemovalAdicional(
+              p.contractId,
+              items,
+              { reason: $("#rmReason").value.trim() },
+              "backoffice",
+            );
+            closeDrawer();
+            ganttFull = false;
+            budgetTab = "adicionales";
+            go("quotes", a.id);
+          }, "Adicional preparado: revíselo y envíelo al cliente");
+        };
       }
 
       /* ===================== Compras · Subcontratos · Modificaciones · Horas ==============

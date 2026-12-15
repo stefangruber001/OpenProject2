@@ -5207,3 +5207,13 @@ restaurar esa copia, o Deploy de 0165b35 con release.
 - S199: «Coincidencias con facturas» en Conciliación: las que coinciden al
   céntimo (marcadas) y las que casi (sin marcar, con motivo para la
   diferencia), en un clic. Navegador: suite `testBulkReconcile`.
+
+## S200 · B2 «Eliminar partida» (adicional negativo)
+
+- Formulario con todas las subpartidas (hecho / queda) y botón «Eliminar» por
+  fila en el Avance; prepara el adicional negativo para firmar. Aceptado y con
+  el anexo firmado: la obra llega al 100 % y factura lo hecho.
+  `tests/removal-adicional` 17/17 (en CI), navegador B2.
+- Publicado 15/12: conector en producción (60ca83f, copia
+  `canei-erp-2026-12-15T05-03-36Z.dump.age`) y «Conciliar coincidencias»
+  (4e58d32, copia `canei-erp-2026-12-15T05-42-02Z.dump.age`). B2 sólo en dev.

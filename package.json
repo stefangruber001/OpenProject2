@@ -42,6 +42,7 @@
     "test:budget-extras": "node tests/budget-extras/run.mjs",
     "test:project-lifecycle": "node tests/project-lifecycle/run.mjs",
     "test:bill-correction": "node tests/bill-correction/run.mjs",
+    "test:removal-adicional": "node tests/removal-adicional/run.mjs",
     "test:mailbox": "tsx tests/mailbox/run.mts",
     "test:numbering": "node tests/numbering/run.mjs"
   },
