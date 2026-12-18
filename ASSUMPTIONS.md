@@ -13576,3 +13576,29 @@ Cinco casos que el operador encontró conciliando la producción.
   tarjeta o, si no están ahí, de una liquidación anterior hecha a mano con las
   mismas cifras. Sólo se propone si responde exactamente una tarjeta. Se marca
   como liquidación (traspaso interno, fuera de resultados).
+
+## S204 · Un documento pendiente que ya está registrado se adjunta a su factura (2026-12-18)
+
+La factura 7 de Luengo (alquiler de octubre, 765 €) entró con la plantilla. Su
+PDF se subió aparte y se quedó en pendientes, y registrarlo desde el conector se
+rechazó como duplicado, con razón.
+
+**Decisiones:**
+
+- Ya no se registra dos veces: el documento se ADJUNTA a la factura que ya
+  existe. Pasa a ser su documento, sale de pendientes y la factura no cambia
+  (ni importes, ni fecha, ni destino).
+- **Cuándo se reconoce.** Tiene que ser el mismo proveedor: el del documento, o
+  el NIF que imprime. Además, el número (exacto, o como palabra propia: «7»
+  dentro de «Fac 7 contrato 24796»; «Fac 17» no es la 7) junto con el importe o
+  la fecha. Sin número, hacen falta importe Y fecha. Una factura que ya tiene
+  documento no se ofrece.
+- **En pantalla:** en Documentos, una píldora «Ya registrada», y en el
+  documento la tarjeta «Ya registrada» con «Adjuntar a esta factura».
+- **En el conector:**
+  - `listar_documentos_pendientes` avisa ANTES con «yaRegistrada».
+  - `registrar_factura`, al rechazar un duplicado, dice cuál es y cómo
+    adjuntarlo.
+  - Nueva herramienta `adjuntar_a_factura_registrada`: con confirmación del
+    usuario y sólo hacia una factura que el ERP reconoce para ese documento.
+    No borra ni modifica nada registrado.

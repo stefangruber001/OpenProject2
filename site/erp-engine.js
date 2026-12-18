@@ -9892,6 +9892,85 @@
       );
     }
     /**
+     * The invoices already registered that a pending document most likely IS
+     * (operator, 18/12: Luengo's October rent was loaded from the Plantilla,
+     * and its PDF, uploaded separately, sat in the pending queue for ever —
+     * registering it again is refused as a duplicate, and rightly).
+     *
+     * Same supplier (the one the document was filed under, or the tax id it
+     * prints) and, of what the document says, the number — exactly, or as a
+     * word of its own inside «Fac 7 contrato 24796» — together with its total
+     * or its date; or, with no number to go on, its total AND its date. An
+     * invoice that already carries a document is not offered.
+     */
+    registeredMatchesForCapture(capId) {
+      const c = this.state.captured.find((x) => x.id === capId);
+      if (!c || c.billId) return [];
+      const cf = c.confirmed || {};
+      const sq = (v) => squashRef(v);
+      const taxId = sq(cf.issuerTaxId);
+      const words = String(cf.docNumber || "")
+        .toUpperCase()
+        .split(/[^0-9A-Z]+/)
+        .filter(Boolean);
+      const whole = sq(cf.docNumber);
+      const ref = sq(c.reference);
+      const total = cents(cf.totalCents || 0);
+      const live = new Set(this.state.captured.map((x) => x.id));
+      const out = [];
+      for (const b of this.state.bills) {
+        if (b.creditNoteFor) continue;
+        if (b.capId && live.has(b.capId)) continue;
+        const sup = this.state.parties.find((p) => p.id === b.supplierId);
+        const sameSupplier =
+          (c.supplierId && b.supplierId === c.supplierId) ||
+          (!!taxId && !!sup && sq(sup.taxId) === taxId);
+        if (!sameSupplier) continue;
+        const n = sq(b.number);
+        const r = sq(b.supplierDocRef);
+        const byNumber =
+          (!!n && (n === whole || words.includes(n))) ||
+          (!!r && (r === whole || r === ref || words.includes(r)));
+        const byTotal = total > 0 && Math.abs(cents(b.totalCents) - total) <= 1;
+        const byDate = !!cf.date && b.date === cf.date;
+        if (!((byNumber && (byTotal || byDate || !total)) || (byTotal && byDate))) continue;
+        out.push({
+          billId: b.id,
+          number: b.number,
+          date: b.date,
+          totalCents: b.totalCents,
+          supplierName: (sup && sup.name) || "",
+          byNumber,
+          byTotal,
+          byDate,
+        });
+      }
+      const rank = (m) => (m.byNumber ? 4 : 0) + (m.byTotal ? 2 : 0) + (m.byDate ? 1 : 0);
+      return out.sort((a, b) => rank(b) - rank(a));
+    }
+    /**
+     * The pending document IS that invoice: it becomes the invoice's document
+     * and leaves the queue. Nothing about the invoice changes — no amount, no
+     * date, no destination; it was right already, it only lacked its paper.
+     */
+    attachCaptureToBill(capId, billId, user) {
+      const c = this.state.captured.find((x) => x.id === capId);
+      if (!c) throw new Error("Captured document not found: " + capId);
+      if (c.billId) throw new Error("This document is already the document of an invoice");
+      const b = this.state.bills.find((x) => x.id === billId);
+      if (!b) throw new Error("Bill not found: " + billId);
+      if (b.capId && this.state.captured.some((x) => x.id === b.capId))
+        throw new Error("That invoice already has its document");
+      if (c.supplierId && c.supplierId !== b.supplierId)
+        throw new Error("The document was filed under another supplier");
+      b.capId = c.id;
+      if (!b.docRef) b.docRef = c.stdName || null;
+      c.billId = b.id;
+      if (!c.supplierId) c.supplierId = b.supplierId;
+      this._log(user, "attachCaptureToBill", (c.stdName || c.id) + " → " + b.number);
+      return b;
+    }
+    /**
      * The same destinations, summing to a different total, exactly.
      *
      * Proportional by amount, with the remainder given to the last row rather

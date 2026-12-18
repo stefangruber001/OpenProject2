@@ -6919,6 +6919,13 @@ window.CANEI_DICT = {
     ],
     ["Cargos devueltos", "Refunded charges"],
     ["Liquidaciones de tarjeta", "Card settlements"],
+    ["Ya registrada", "Already registered"],
+    ["Adjuntar a esta factura", "Attach to this invoice"],
+    ["Documento adjuntado a la factura", "Document attached to the invoice"],
+    [
+      "Esta factura ya está en el ERP (por ejemplo, importada con la plantilla). Si es la misma, adjunte este documento a ella: sale de pendientes y la factura no cambia.",
+      "This invoice is already in the ERP (for example, imported with the template). If it is the same one, attach this document to it: it leaves the pending list and the invoice does not change.",
+    ],
     [
       "Y los cargos devueltos y los cargos mensuales de tarjeta.",
       "And refunded charges and monthly card charges.",

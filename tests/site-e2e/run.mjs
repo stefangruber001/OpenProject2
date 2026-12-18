@@ -4432,6 +4432,50 @@ async function testSupplierBillEntry(browser, base) {
       );
     else bad("S196: correct a supplier invoice", JSON.stringify(corr));
 
+    // ── 18/12 · a pending document that is already registered is attached to it ──
+    const att = await pg.evaluate(async () => {
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      const sup = erp.state.parties.find((p) =>
+        (p.roles || []).some((r) => ["supplier", "subcontractor", "selfEmployed"].includes(r)),
+      );
+      const b = erp.registerBill(
+        {
+          supplierId: sup.id,
+          number: "ZZ77",
+          date: erp.state.today,
+          baseCents: 10000,
+          vatBp: 2100,
+          vatCents: 2100,
+          irpfBp: 0,
+          allocations: [{ overheadCategory: "office", kind: "other", amountCents: 10000 }],
+        },
+        "plantilla",
+      );
+      const c = erp.captureDocument({ docType: "supplierInvoice", imageRef: "e2e_zz77" }, "bo");
+      erp.confirmCapture(
+        c.id,
+        {
+          issuerName: sup.name,
+          issuerTaxId: sup.taxId,
+          docNumber: "Fac ZZ77 contrato 1",
+          date: erp.state.today,
+          totalCents: b.totalCents,
+        },
+        "bo",
+      );
+      captureDrawer(c.id);
+      await sleep(400);
+      const btn = document.querySelector(`[data-capattach="${b.id}"]`);
+      if (btn) btn.click();
+      await sleep(400);
+      return { card: !!btn, linked: c.billId === b.id && b.capId === c.id, total: b.totalCents };
+    });
+    if (att.card && att.linked && att.total === 12100)
+      ok(
+        "18/12: a pending document already registered (Plantilla) is attached to its invoice, which does not change",
+      );
+    else bad("18/12: attach a pending document to its registered invoice", JSON.stringify(att));
+
     // ── a photographed document becomes that invoice ──
     const capId = await pg.evaluate(() => {
       const sup = erp.state.parties.find((p) =>

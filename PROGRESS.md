@@ -5239,3 +5239,9 @@ restaurar esa copia, o Deploy de 0165b35 con release.
   «FACTURA 005» se encuentra por número; Nóminas sustituye a un gasto general;
   deshacer un reintegro lo deshace del todo. `tests/reconcile-reversal` 10/10,
   `tests/reconcile-undo-cash` 9/9 (en CI), bulk e2e ampliado. En dev.
+
+## S204 · «Ya registrada»: adjuntar el documento a su factura
+
+- Documentos y conector reconocen la factura ya registrada (plantilla) y
+  adjuntan el documento en vez de duplicarla. `tests/capture-already-registered`
+  9/9 (en CI), `connector-write.test.ts` +2, e2e en SupplierBillEntry. En dev.

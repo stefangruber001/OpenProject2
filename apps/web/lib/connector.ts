@@ -378,6 +378,34 @@ export const TOOLS = [
       openWorldHint: false,
     },
   },
+  {
+    name: "adjuntar_a_factura_registrada",
+    title: "Adjuntar el documento a una factura ya registrada",
+    description:
+      "Cuando un documento pendiente es una factura que YA está en el ERP (p. ej. importada con la plantilla): listar_documentos_pendientes la señala en «yaRegistrada». Adjunta el documento a esa factura y lo saca de pendientes; la factura no cambia (ni importes, ni fecha, ni destino). Sólo después de enseñar al usuario la factura registrada y de que confirme que es la misma.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        documento_id: { type: "string", description: "Id del documento pendiente (cap_...)" },
+        factura_id: {
+          type: "string",
+          description: "Id de la factura registrada (bil_...), de «yaRegistrada»",
+        },
+        confirmado_por_el_usuario: {
+          type: "boolean",
+          description: "true sólo si el usuario ha confirmado que es la misma factura",
+        },
+      },
+      required: ["documento_id", "factura_id", "confirmado_por_el_usuario"],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
 ];
 
 type Content =
@@ -423,7 +451,11 @@ export async function callTool(
   name: string,
   args: Record<string, unknown>,
 ): Promise<{ content: Content[]; isError?: boolean }> {
-  if (name === "crear_proveedor" || name === "registrar_factura")
+  if (
+    name === "crear_proveedor" ||
+    name === "registrar_factura" ||
+    name === "adjuntar_a_factura_registrada"
+  )
     return writeTool(user, name, args);
   const { loadErp, blobStore } = await import("./erp-runtime");
   const { erp } = await loadErp(user.tenant);
@@ -433,6 +465,7 @@ export async function callTool(
   const pending = (state.captured || []).filter((c) => !c.billId && c.status !== "discarded");
   const partyName = (id?: string | null) =>
     (id && (state.parties || []).find((p) => p.id === id)?.name) || "";
+  const matches = (capId: string) => registeredView(erp as unknown as ErpLike, capId);
 
   if (name === "listar_documentos_pendientes") {
     const n = Math.min(50, Math.max(1, Number(args.limite) || 25));
@@ -454,6 +487,12 @@ export async function callTool(
       emisor: partyName(c.supplierId) || c.confirmed?.issuerName || "",
       numero: c.confirmed?.docNumber || c.reference || "",
       tieneArchivo: Boolean(c.imageRef && present.has(c.imageRef)),
+      /* CHECKED BEFORE, not discovered by a refused registration (operator,
+         18/12): the invoices already in the ERP this document most likely is. */
+      ...(() => {
+        const m = matches(c.id);
+        return m.length ? { yaRegistrada: m } : {};
+      })(),
     }));
     return {
       content: [
@@ -803,7 +842,14 @@ interface ErpLike {
   state: {
     parties: Party[];
     captured: (Capture & { billIds?: string[]; sourcePath?: string })[];
-    bills: { id: string; supplierId: string; number: string; supplierDocRef?: string }[];
+    bills: {
+      id: string;
+      supplierId: string;
+      number: string;
+      supplierDocRef?: string;
+      date?: string;
+      totalCents?: number;
+    }[];
     config?: { taxId?: string; requireCostDestination?: boolean };
     projects: { id: string; code: string; closed?: boolean }[];
   };
@@ -815,8 +861,29 @@ interface ErpLike {
     user: string,
   ): { id: string; number: string; totalCents: number };
   attachBillDoc(id: string, doc: Record<string, unknown>, user: string): unknown;
+  registeredMatchesForCapture(capId: string): {
+    billId: string;
+    number: string;
+    date: string;
+    totalCents: number;
+    supplierName: string;
+  }[];
+  attachCaptureToBill(capId: string, billId: string, user: string): { number: string };
   setCaptureSupplier(capId: string, supplierId: string, user: string): unknown;
   requireCostDestination(): boolean;
+}
+
+/** The registered invoices a pending document most likely is, as Claude reads them. */
+function registeredView(erp: ErpLike, capId: string) {
+  const fn = (erp as Partial<ErpLike>).registeredMatchesForCapture;
+  if (typeof fn !== "function") return [];
+  return fn.call(erp, capId).map((m) => ({
+    factura_id: m.billId,
+    numero: m.number,
+    fecha: m.date,
+    total: (m.totalCents / 100).toFixed(2),
+    proveedor: m.supplierName,
+  }));
 }
 
 function refuse(msg: string) {
@@ -887,6 +954,29 @@ async function writeTool(
       };
     }
 
+    if (name === "adjuntar_a_factura_registrada") {
+      const capId = String(args.documento_id || "");
+      const billId = String(args.factura_id || "");
+      const done = await withDocument(user, (erp, who) => {
+        const cap = erp.state.captured.find((c) => c.id === capId);
+        if (!cap) throw new Error(`No hay ningún documento con id «${capId}».`);
+        if (cap.billId) throw new Error("Ese documento ya está registrado.");
+        const known = erp.registeredMatchesForCapture(capId).some((m) => m.billId === billId);
+        if (!known)
+          throw new Error(
+            "Esa factura no es una de las que el ERP reconoce para este documento (mismo proveedor y número, importe o fecha). Revísalo con el usuario.",
+          );
+        return erp.attachCaptureToBill(capId, billId, who);
+      });
+      return {
+        content: [
+          text(
+            `Adjuntado: el documento es ahora el de la factura ${done.number} y ya no está pendiente. La factura no ha cambiado.`,
+          ),
+        ],
+      };
+    }
+
     // registrar_factura
     const docId = String(args.documento_id || "");
     const supplierId = String(args.proveedor_id || "");
@@ -918,7 +1008,19 @@ async function writeTool(
           b.supplierId === sup.id &&
           (squashTax(b.number) === key || (ref && squashTax(b.supplierDocRef) === ref)),
       );
-      if (dup) throw new Error(`La factura ${number} de ${sup.name} ya está registrada.`);
+      if (dup) {
+        const d = dup;
+        const same = erp.registeredMatchesForCapture(cap.id).some((m) => m.billId === d.id);
+        throw new Error(
+          `La factura ${number} de ${sup.name} ya está registrada (id ${d.id}` +
+            (d.date ? `, fecha ${d.date}` : "") +
+            (d.totalCents != null ? `, total ${(d.totalCents / 100).toFixed(2)} €` : "") +
+            "). " +
+            (same
+              ? "Este documento parece ser esa misma factura: enséñasela al usuario y, si confirma, usa adjuntar_a_factura_registrada con este documento_id y factura_id; así sale de pendientes sin registrarla dos veces."
+              : "Si el documento es esa misma factura, no hace falta registrarlo; si es otra, pide al usuario el número que la distingue."),
+        );
+      }
       /* A RATE THAT EXISTS. The amount is the paper's and may carry the
          supplier's rounding; the rate is what the books file it under, and
          21,01 % is not one. 4 % is legal on a supplier's invoice although

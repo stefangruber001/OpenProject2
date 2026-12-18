@@ -20715,6 +20715,24 @@
         const dupMap = erp.duplicateCaptureMap();
         const dupId = dupMap[c.id] || c.duplicateSuspect || null;
         const dupOther = dupId ? erp.state.captured.find((x) => x.id === dupId) : null;
+        /* ALREADY REGISTERED (operator, 18/12): the invoice came in through the
+           Plantilla, its PDF was uploaded separately and sat here for ever.
+           The answer is to make this file THAT invoice's document, not a second
+           invoice — registering it again is refused as a duplicate. */
+        const already = c.billId ? [] : erp.registeredMatchesForCapture(c.id);
+        const alreadyCard = already.length
+          ? `<div class="card"><div class="ch"><h3>Ya registrada</h3><span class="tag">${already.length}</span></div>
+             <div class="daylist" style="padding:8px 12px"><div class="it" style="color:var(--muted)">Esta factura ya está en el ERP (por ejemplo, importada con la plantilla). Si es la misma, adjunte este documento a ella: sale de pendientes y la factura no cambia.</div>
+             ${already
+               .map(
+                 (
+                   m,
+                 ) => `<div class="it"><span style="flex:1"><b translate="no">${esc(m.number)}</b> · ${esc(m.supplierName)} · <span translate="no">${fmtD(m.date)}</span></span>
+               <b translate="no" style="margin-right:10px">${eur(m.totalCents)}</b>
+               <button class="btn sm primary" data-capattach="${esc(m.billId)}">Adjuntar a esta factura</button></div>`,
+               )
+               .join("")}</div></div>`
+          : "";
         /* THE BASE, NOT THE TOTAL. What is being split is the cost, and the
                  tax is not one — the bill drawer three hundred lines down has always
                  passed `readBase()` here, and this one passed the VAT-inclusive
@@ -20848,6 +20866,7 @@
                : ""
            }
           </div>
+         ${alreadyCard}
          <div class="card"><div class="ch"><h3>Archivo</h3><span class="tag">de dónde viene y con qué se relaciona</span></div>
           <div class="fgrid" style="padding:10px 12px 12px">
            <div class="field full"><label>Referencia</label><input id="cd_ref" value="${esc(c.reference || "")}" placeholder="Nº de pedido, obra o expediente"></div>
@@ -20928,6 +20947,14 @@
                  Reopening the drawer on the other document is the whole gesture:
                  compare the two, then delete whichever one is the copy. */
         if ($("#cd_seeDup") && dupOther) $("#cd_seeDup").onclick = () => captureDrawer(dupOther.id);
+        db.querySelectorAll("[data-capattach]").forEach(
+          (btn) =>
+            (btn.onclick = () =>
+              mutate(() => {
+                erp.attachCaptureToBill(c.id, btn.dataset.capattach, "backoffice");
+                closeDrawer();
+              }, "Documento adjuntado a la factura")),
+        );
         if ($("#cd_gobill")) $("#cd_gobill").onclick = () => billUnregisterDrawer(c.billId);
         if ($("#cd_del"))
           $("#cd_del").onclick = async () => {
@@ -26048,7 +26075,7 @@
               {
                 label: "Estado",
                 html: (c) =>
-                  `<span class="pill ${CAP_STATUS[c.status] ? CAP_STATUS[c.status][1] : ""}">${esc(CAP_STATUS[c.status] ? CAP_STATUS[c.status][0] : c.status)}</span>${c.dupOf || c.duplicateSuspect ? ' <span class="pill r">¿Duplicado?</span>' : ""}`,
+                  `<span class="pill ${CAP_STATUS[c.status] ? CAP_STATUS[c.status][1] : ""}">${esc(CAP_STATUS[c.status] ? CAP_STATUS[c.status][0] : c.status)}</span>${c.dupOf || c.duplicateSuspect ? ' <span class="pill r">¿Duplicado?</span>' : ""}${!c.billId && erp.registeredMatchesForCapture(c.id).length ? ' <span class="pill y">Ya registrada</span>' : ""}`,
               },
             ],
             onRowClick: (id) => captureDrawer(id),

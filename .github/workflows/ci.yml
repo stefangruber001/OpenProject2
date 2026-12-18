@@ -220,6 +220,11 @@ jobs:
         if: always()
         run: node tests/reconcile-undo-cash/run.mjs
 
+      # Un documento pendiente que ya está registrado se adjunta (Luengo 7, 18/12).
+      - name: Attach a pending document to its registered invoice
+        if: always()
+        run: node tests/capture-already-registered/run.mjs
+
       # ORG-04 with the company's own convention: a business already on invoice
       # 56 cannot have a book that restarts at 1.
       - name: Document numbering (shape, starting point, year rule)

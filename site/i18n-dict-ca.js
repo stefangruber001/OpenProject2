@@ -5410,6 +5410,11 @@ window.CANEI_DICT.ca = {
     "Hi ha un moviment del mateix import amb el signe contrari. Si l'un retorna l'altre, s'aparellen: no necessiten factura i no compten com a despesa ni ingrés.",
   "Cargos devueltos": "Càrrecs retornats",
   "Liquidaciones de tarjeta": "Liquidacions de targeta",
+  "Ya registrada": "Ja registrada",
+  "Adjuntar a esta factura": "Adjuntar a aquesta factura",
+  "Documento adjuntado a la factura": "Document adjuntat a la factura",
+  "Esta factura ya está en el ERP (por ejemplo, importada con la plantilla). Si es la misma, adjunte este documento a ella: sale de pendientes y la factura no cambia.":
+    "Aquesta factura ja és a l'ERP (per exemple, importada amb la plantilla). Si és la mateixa, adjunteu-hi aquest document: surt de pendents i la factura no canvia.",
   "Y los cargos devueltos y los cargos mensuales de tarjeta.":
     "I els càrrecs retornats i els càrrecs mensuals de targeta.",
   "El cargo mensual de una tarjeta: las cuatro últimas cifras dicen qué tarjeta paga. No es un gasto (los gastos son las compras de la tarjeta), así que no cuenta dos veces.":

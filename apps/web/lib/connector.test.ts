@@ -246,6 +246,7 @@ describe("the Claude connector (dev-only feasibility)", () => {
       "crear_proveedor",
       "opciones_de_asignacion",
       "registrar_factura",
+      "adjuntar_a_factura_registrada",
     ]);
     // Nothing that deletes or edits a registered record.
     expect(

@@ -565,3 +565,98 @@ describe("connector allocation (session 3b)", () => {
     });
   });
 });
+
+describe("a pending document that is already registered (operator, 18/12)", () => {
+  /* Luengo's October rent came in through the Plantilla; its PDF was uploaded
+     separately and stayed pending. The connector says so BEFORE registering,
+     refuses the duplicate with the way out, and attaches the document. */
+  function luengo() {
+    const erp = ERP.from(JSON.parse(JSON.stringify(store.state))) as unknown as {
+      addParty(p: object, u: string): { id: string };
+      registerBill(b: object, u: string): { id: string };
+      confirmCapture(id: string, c: object, u: string): void;
+      toJSON(): unknown;
+    };
+    const sup = erp.addParty(
+      { name: "Luengo Sanchez C.B", roles: ["supplier"], taxId: "E16698854" },
+      "t",
+    );
+    const bill = erp.registerBill(
+      {
+        supplierId: sup.id,
+        number: "7",
+        date: "2026-10-01",
+        baseCents: 75000,
+        vatBp: 2100,
+        vatCents: 15750,
+        irpfBp: 1900,
+      },
+      "plantilla",
+    );
+    erp.confirmCapture(
+      "cap_a",
+      {
+        issuerName: "Luengo Sanchez C.B",
+        issuerTaxId: "E16698854",
+        docNumber: "Fac 7 contrato 24796",
+        date: "2026-10-01",
+        totalCents: 76500,
+      },
+      "t",
+    );
+    store.state = JSON.parse(JSON.stringify(erp.toJSON()));
+    return { supId: sup.id, billId: bill.id };
+  }
+
+  it("flags it in the list, refuses it as a duplicate with the way out, and attaches it", async () => {
+    const { supId, billId } = luengo();
+    const list = await call("listar_documentos_pendientes", {});
+    expect(list.text).toMatch(/yaRegistrada/);
+    expect(list.text).toContain(billId);
+
+    const again = await call("registrar_factura", {
+      documento_id: "cap_a",
+      proveedor_id: supId,
+      numero: "7",
+      fecha: "2026-10-01",
+      base: 750,
+      iva_pct: 21,
+      cuota_iva: 157.5,
+      retencion_pct: 19,
+      total: 765,
+      confirmado_por_el_usuario: true,
+    });
+    expect(again.error).toBe(true);
+    expect(again.text).toMatch(/adjuntar_a_factura_registrada/);
+    expect(doc().state.bills).toHaveLength(1);
+
+    const unasked = await call("adjuntar_a_factura_registrada", {
+      documento_id: "cap_a",
+      factura_id: billId,
+    });
+    expect(unasked.error).toBe(true);
+
+    const ok = await call("adjuntar_a_factura_registrada", {
+      documento_id: "cap_a",
+      factura_id: billId,
+      confirmado_por_el_usuario: true,
+    });
+    expect(ok.error).toBe(false);
+    const after = doc().state;
+    expect(after.captured.find((c) => c.id === "cap_a").billId).toBe(billId);
+    expect(after.bills[0]).toMatchObject({ capId: "cap_a", totalCents: 76500 });
+    const list2 = await call("listar_documentos_pendientes", {});
+    expect(list2.text).not.toContain('"cap_a"');
+  });
+
+  it("refuses to attach it to an invoice that is not the one it matches", async () => {
+    luengo();
+    const r = await call("adjuntar_a_factura_registrada", {
+      documento_id: "cap_b",
+      factura_id: doc().state.bills[0].id,
+      confirmado_por_el_usuario: true,
+    });
+    expect(r.error).toBe(true);
+    expect(doc().state.bills[0].capId ?? null).toBeNull();
+  });
+});
