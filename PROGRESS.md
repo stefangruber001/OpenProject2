@@ -5255,3 +5255,6 @@ restaurar esa copia, o Deploy de 0165b35 con release.
   `canei-erp-2026-12-22T14-56-02Z.dump.age` y release de `4653339` (S203 +
   «Como la última vez» + S204). Verificado: «production is serving 4653339».
   S205 queda en dev.
+- Producción (22/12, «Release once on dev»): copia
+  `canei-erp-2026-12-22T15-40-11Z.dump.age` y release de `12cc3d2` (S205).
+  Verificado: «production is serving 12cc3d2». Dev y producción iguales.
