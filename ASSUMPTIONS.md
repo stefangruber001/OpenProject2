@@ -13602,3 +13602,26 @@ rechazó como duplicado, con razón.
   - Nueva herramienta `adjuntar_a_factura_registrada`: con confirmación del
     usuario y sólo hacia una factura que el ERP reconoce para ese documento.
     No borra ni modifica nada registrado.
+
+## S205 · Una factura cobrada en dos pagos, y el borrador para la gestoría (2026-12-22)
+
+Diorca, nota de voz del 22/12.
+
+- **2026-0058 (María Teresa Tragant Calveras), cobrada en dos transferencias.**
+  Conciliarla ya era posible: el primer pago deja el resto pendiente («Pago
+  parcial», la respuesta por defecto) y el segundo cuadra con lo que falta. Lo
+  que fallaba era encontrarla. Los candidatos se ordenaban sólo por importe, y
+  un pago de la mitad dejaba la factura detrás de cualquier documento de
+  importe más cercano, escondida en «…y 60 más».
+  **Decisión:** van primero los documentos de la persona o empresa que nombra
+  el banco (la palabra más larga del nombre, como la lee el emparejador); el
+  resto mantiene el orden por importe.
+- **Pasar a la gestoría lo que hay aunque queden movimientos sin conciliar.**
+  El envío del paquete sigue igual de estricto: no sale con excepciones sin
+  justificar y, al enviarlo, se registra.
+  **Decisión:** nuevo «⬇ Borrador para la gestoría» (pasos 1 y 2). Da el mismo
+  ZIP del trimestre: movimientos del banco, facturas emitidas y recibidas, IVA
+  e IRPF. No registra ningún envío, no cierra nada y no marca documentos como
+  enviados. Lleva «LEEME-BORRADOR.txt» con el número de excepciones abiertas y
+  «-BORRADOR» en el nombre del archivo. El T4 cubre «desde el 1 de octubre
+  hasta ahora».

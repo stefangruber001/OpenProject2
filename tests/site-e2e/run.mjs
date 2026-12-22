@@ -14657,7 +14657,14 @@ async function testAdmin(browser, base) {
       return {
         shown: rows.length,
         saysDistance: rows.filter((t) => /importe exacto|difiere/.test(t)).length,
-        ordered: list.every((c, i) => i === 0 || list[i - 1].gapCents <= c.gapCents),
+        // The customer or supplier the bank line names first (22/12), then
+        // nearest amount — within each group, nearest-first still holds.
+        ordered: list.every(
+          (c, i) =>
+            i === 0 ||
+            (!!list[i - 1].named && !c.named) ||
+            (!!list[i - 1].named === !!c.named && list[i - 1].gapCents <= c.gapCents),
+        ),
         search: !!document.getElementById("rcCandQ"),
         add: !!document.getElementById("rcAdd"),
       };
@@ -15619,6 +15626,28 @@ async function testAdmin(browser, base) {
     if (openEx > 0 && (await pg.locator('.steps [data-step="3"]').isDisabled()))
       ok(`gestoría: step 3 is unreachable while exceptions are unjustified (${openEx})`);
     else bad("gestoría: step 3 blocked by exceptions", `open=${openEx}`);
+
+    /* 22/12 · Diorca: the draft goes out while exceptions are still open,
+       and registers nothing. */
+    const draft = await pg.evaluate(async () => {
+      const btn = document.getElementById("bDraft") || document.getElementById("bDraft2");
+      const q = [...document.querySelectorAll("[data-q].primary")].map((b) => b.dataset.q)[0];
+      const before = erp.state.packagesSent.length;
+      const pkg = erp.draftPackage(q || "2026-Q1");
+      const z = await buildAccountantZip(q || "2026-Q1", pkg);
+      return {
+        btn: !!btn,
+        readme: z.entries.includes("LEEME-BORRADOR.txt"),
+        book: z.entries.includes("conciliacion.xlsx"),
+        open: pkg.openExceptions,
+        sent: erp.state.packagesSent.length - before,
+      };
+    });
+    if (draft.btn && draft.readme && draft.book && draft.open > 0 && draft.sent === 0)
+      ok(
+        "gestoría: a draft package downloads while exceptions are open, marked BORRADOR, registering nothing",
+      );
+    else bad("gestoría: draft package", JSON.stringify(draft));
 
     let guard = 0;
     while ((await pg.locator("[data-acc]").count()) > 0 && guard++ < 15) {

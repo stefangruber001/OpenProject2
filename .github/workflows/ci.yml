@@ -225,6 +225,11 @@ jobs:
         if: always()
         run: node tests/capture-already-registered/run.mjs
 
+      # Una factura cobrada en dos pagos y el borrador para la gestoría (22/12).
+      - name: Two-part payment and the draft package
+        if: always()
+        run: node tests/two-part-payment/run.mjs
+
       # ORG-04 with the company's own convention: a business already on invoice
       # 56 cannot have a book that restarts at 1.
       - name: Document numbering (shape, starting point, year rule)

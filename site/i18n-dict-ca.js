@@ -5411,6 +5411,13 @@ window.CANEI_DICT.ca = {
   "Cargos devueltos": "Càrrecs retornats",
   "Liquidaciones de tarjeta": "Liquidacions de targeta",
   "Ya registrada": "Ja registrada",
+  "⬇ Borrador para la gestoría": "⬇ Esborrany per a la gestoria",
+  "El paquete tal como está hoy, sin registrar el envío ni cerrar nada":
+    "El paquet tal com és avui, sense registrar l'enviament ni tancar res",
+  "Borrador descargado: no se ha registrado ningún envío":
+    "Esborrany descarregat: no s'ha registrat cap enviament",
+  "BORRADOR. Es el paquete del trimestre tal como está hoy, para ir adelantando. No es el envío: todavía hay movimientos sin conciliar o excepciones sin justificar, y las cifras pueden cambiar.":
+    "ESBORRANY. És el paquet del trimestre tal com és avui, per anar avançant. No és l'enviament: encara hi ha moviments sense conciliar o excepcions sense justificar, i les xifres poden canviar.",
   "Adjuntar a esta factura": "Adjuntar a aquesta factura",
   "Documento adjuntado a la factura": "Document adjuntat a la factura",
   "Esta factura ya está en el ERP (por ejemplo, importada con la plantilla). Si es la misma, adjunte este documento a ella: sale de pendientes y la factura no cambia.":

@@ -24229,6 +24229,10 @@
          the party file as fallback), and a file that the blob store cannot answer
          for is COUNTED and reported, never silently omitted. The gestor reads the
          xlsx; the xlsx names the files; the files are in the archive. */
+      const DRAFT_README =
+        "BORRADOR. Es el paquete del trimestre tal como está hoy, para ir adelantando. No es el envío: todavía hay movimientos sin conciliar o excepciones sin justificar, y las cifras pueden cambiar.";
+      const DRAFT_OPEN_LABEL = "Excepciones abiertas";
+      const DRAFT_DONE = "Borrador descargado: no se ha registrado ningún envío";
       async function buildAccountantZip(quarter, pkg) {
         const ext = (t) =>
           /pdf/i.test(t || "")
@@ -24670,6 +24674,24 @@
           path: "conciliacion.xlsx",
           bytes: new Uint8Array(await book.arrayBuffer()),
         });
+        /* A DRAFT SAYS SO INSIDE THE FILE, not only in its name: a renamed
+           ZIP must still read as provisional to whoever opens it. */
+        if (pkg.draft)
+          files.unshift({
+            path: "LEEME-BORRADOR.txt",
+            bytes: new TextEncoder().encode(
+              DRAFT_README +
+                "\n\n" +
+                quarter +
+                " · " +
+                pkg.generatedAt +
+                " · " +
+                DRAFT_OPEN_LABEL +
+                ": " +
+                pkg.openExceptions +
+                "\n",
+            ),
+          });
         return {
           blob: zipStore(files),
           entries: files.map((f) => f.path),
@@ -27194,7 +27216,8 @@
           ${["2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"].map((x) => `<button class="btn sm ${x === q ? "primary" : ""}" data-q="${x}">${x.replace("2026-", "T")}</button>`).join("")}
           <span style="flex:1"></span>
           ${sent.length ? `<button class="btn sm" id="bReopen">Reabrir trimestre</button>` : ""}
-          <button class="btn sm" id="bQuery">Consulta a gestoría</button></div>
+          <button class="btn sm" id="bQuery">Consulta a gestoría</button>
+          <button class="btn sm" id="bDraft" title="El paquete tal como está hoy, sin registrar el envío ni cerrar nada">⬇ Borrador para la gestoría</button></div>
          <div class="counters" style="--cw:216px">
           <div class="counter"><div class="lab">Facturas emitidas</div><div class="val">${issued.count}</div><div class="sub">${eur0(issued.amountCents)}</div></div>
           <div class="counter"><div class="lab">Facturas recibidas</div><div class="val">${received.count}</div><div class="sub">${eur0(received.amountCents)}</div></div>
@@ -27271,7 +27294,7 @@
              .join("") || '<tr><td><div class="empty">Sin consultas.</div></td></tr>'
          }
          </tbody></table></div></div>
-         <div class="stepbar" style="justify-content:flex-end"><button class="btn sm" data-step="1">← Contenido</button>
+         <div class="stepbar" style="justify-content:flex-end"><button class="btn sm" id="bDraft2" title="El paquete tal como está hoy, sin registrar el envío ni cerrar nada">⬇ Borrador para la gestoría</button><span style="flex:1"></span><button class="btn sm" data-step="1">← Contenido</button>
            <button class="btn primary sm" data-step="3" ${ready ? "" : 'disabled title="Hay excepciones sin justificar"'}>IVA, IRPF y envío →</button></div>`;
 
           const step3 = `
@@ -27395,6 +27418,16 @@
               if (r === null) return;
               mutate(() => erp.reopenQuarter(q, r, "backoffice"), "Trimestre " + q + " reabierto");
             };
+          for (const id of ["#bDraft", "#bDraft2"])
+            if ($(id))
+              $(id).onclick = async () => {
+                /* Diorca, 22/12: the gestoría wants to start while the bank is
+                 still being reconciled. Same contents, nothing registered. */
+                const pkg = erp.draftPackage(q);
+                const z = await buildAccountantZip(q, pkg);
+                downloadBlob(z.blob, "gestoria-" + q + "-BORRADOR.zip");
+                toast(DRAFT_DONE);
+              };
           if ($("#bSend"))
             $("#bSend").onclick = async () => {
               const to = await askText("Enviar el paquete " + q, {

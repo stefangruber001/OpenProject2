@@ -11787,11 +11787,39 @@
          also carries those two distances, so the screen can say WHY it is
          near rather than merely putting it near the top. */
       const target = Math.abs(m.amountCents);
+      /* NAMED BY THE BANK FIRST (Diorca, 22/12: invoice 2026-0058, paid in
+         two transfers, could not be found for either). Sorted by amount
+         alone, a part payment pushes its own invoice behind every document
+         of a closer amount, out of sight under «…y 60 más». A document of the
+         person or company the bank line names goes first, whatever it
+         differs by; the rest keep the closest-amount order. */
+      const fold = (v) =>
+        String(v || "")
+          .toUpperCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^A-Z0-9]+/g, " ");
+      const text = " " + fold([m.concept, m.counterparty, m.merchantText].join(" ")) + " ";
+      // The name's longest word, as the matcher reads it: «S.L.», «DE» and
+      // the like name everybody, and a statement truncates the rest.
+      const named = (name) => {
+        const w = fold(name)
+          .split(" ")
+          .filter((x) => x.length > 3)
+          .sort((a, b) => b.length - a.length)[0];
+        return !!w && text.includes(" " + w + " ");
+      };
       for (const c of out) {
         c.gapCents = Math.abs(c.outstandingCents - target);
         c.daysApart = Math.abs(daysBetween(m.accountingDate, c.date));
+        if (named(c.counterparty)) c.named = true;
       }
-      return out.sort((a, b) => a.gapCents - b.gapCents || a.daysApart - b.daysApart);
+      return out.sort(
+        (a, b) =>
+          (b.named ? 1 : 0) - (a.named ? 1 : 0) ||
+          a.gapCents - b.gapCents ||
+          a.daysApart - b.daysApart,
+      );
     }
 
     /** A movement as the matcher's input value. Text is everything a bank wrote. */
@@ -13871,7 +13899,7 @@
       // the list is empty, or every item on it has been justified by name —
       // and a `force` flag would be a third that nobody would ever remove.
       const outstanding = this.exceptionsWithStatus(quarter).filter((x) => !x.accepted);
-      if (outstanding.length) {
+      if (outstanding.length && !(opts && opts._draft)) {
         throw new Error(
           "Excepciones sin justificar (" +
             outstanding.length +
@@ -13982,6 +14010,11 @@
           (c) => c.confirmed && inQ(c.confirmed.date) && quarterOf(c.capturedAt) > quarter,
         ),
       };
+      /* A DRAFT IS THE SAME CONTENTS AND NOTHING ELSE: no record of a
+         sending, no documents marked as sent, no lock. It says how many
+         exceptions are still open, so nobody mistakes it for the package. */
+      if (opts && opts._draft)
+        return Object.assign(pkg, { draft: true, openExceptions: outstanding.length });
       this.state.packagesSent.push({
         quarter,
         date: this.state.today,
@@ -14000,6 +14033,18 @@
         .forEach((c) => (c.status = "sentToAccounting"));
       this._log(user, "quarterlyPackage", quarter);
       return pkg;
+    }
+
+    /**
+     * The quarter's package as it stands today, for the gestoría to start on
+     * (Diorca, 22/12: «¿se puede hacer el reporte a la gestoría aun teniendo
+     * movimientos sin conciliar? Le quiero pasar para que vayan haciendo»).
+     * Not gated on the exceptions, and it changes nothing: the quarter is not
+     * registered as sent, not closed, and documents are not marked as sent.
+     * The real sending stays exactly as strict as before.
+     */
+    draftPackage(quarter) {
+      return this.quarterlyPackage(quarter, { _draft: true });
     }
 
     /* =========================== COM — communications (§5.7) ===========================

@@ -6920,6 +6920,19 @@ window.CANEI_DICT = {
     ["Cargos devueltos", "Refunded charges"],
     ["Liquidaciones de tarjeta", "Card settlements"],
     ["Ya registrada", "Already registered"],
+    ["⬇ Borrador para la gestoría", "⬇ Draft for the accountant"],
+    [
+      "El paquete tal como está hoy, sin registrar el envío ni cerrar nada",
+      "The package as it stands today, without registering a sending or closing anything",
+    ],
+    [
+      "Borrador descargado: no se ha registrado ningún envío",
+      "Draft downloaded: no sending was registered",
+    ],
+    [
+      "BORRADOR. Es el paquete del trimestre tal como está hoy, para ir adelantando. No es el envío: todavía hay movimientos sin conciliar o excepciones sin justificar, y las cifras pueden cambiar.",
+      "DRAFT. This is the quarter's package as it stands today, to get started. It is not the sending: there are still unreconciled movements or unjustified exceptions, and the figures may change.",
+    ],
     ["Adjuntar a esta factura", "Attach to this invoice"],
     ["Documento adjuntado a la factura", "Document attached to the invoice"],
     [

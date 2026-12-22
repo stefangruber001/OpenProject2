@@ -47,6 +47,7 @@
     "test:reconcile-reversal": "node tests/reconcile-reversal/run.mjs",
     "test:reconcile-undo-cash": "node tests/reconcile-undo-cash/run.mjs",
     "test:capture-already-registered": "node tests/capture-already-registered/run.mjs",
+    "test:two-part-payment": "node tests/two-part-payment/run.mjs",
     "test:mailbox": "tsx tests/mailbox/run.mts",
     "test:numbering": "node tests/numbering/run.mjs"
   },

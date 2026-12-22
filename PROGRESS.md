@@ -5245,3 +5245,13 @@ restaurar esa copia, o Deploy de 0165b35 con release.
 - Documentos y conector reconocen la factura ya registrada (plantilla) y
   adjuntan el documento en vez de duplicarla. `tests/capture-already-registered`
   9/9 (en CI), `connector-write.test.ts` +2, e2e en SupplierBillEntry. En dev.
+
+## S205 · Dos pagos para una factura; borrador para la gestoría
+
+- Candidatos: primero los del cliente/proveedor que nombra el banco. Nuevo
+  «Borrador para la gestoría» sin registrar envío. `tests/two-part-payment` 8/8
+  (en CI), e2e en Admin. En dev.
+- Producción (22/12, a petición del operador): copia
+  `canei-erp-2026-12-22T14-56-02Z.dump.age` y release de `4653339` (S203 +
+  «Como la última vez» + S204). Verificado: «production is serving 4653339».
+  S205 queda en dev.
